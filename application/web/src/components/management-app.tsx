@@ -15,7 +15,6 @@ import {
   CircleHelp,
   ClipboardList,
   Clock3,
-  Command,
   Ellipsis,
   ExternalLink,
   FileClock,
@@ -239,8 +238,8 @@ function LoginScreen({
         <div className="login-orbit orbit-one" />
         <div className="login-orbit orbit-two" />
         <div className="login-art-content">
-          <div className="brand-mark brand-mark-light">
-            <Command size={24} strokeWidth={2.2} />
+          <div className="brand-mark brand-mark-light brand-mark-image">
+            <img alt="MJ Comercial e Tecnologia" src="/mj-logo.jpeg" />
           </div>
           <p className="eyebrow eyebrow-light">GESTÃO COMERCIAL</p>
           <h1>Seu negócio,<br />em boas mãos.</h1>
@@ -259,7 +258,7 @@ function LoginScreen({
       <section className="login-panel">
         <div className="login-form-wrap">
           <div className="brand-lockup login-brand">
-            <span className="brand-mark brand-mark-initials">MJ</span>
+            <span className="brand-mark brand-mark-image"><img alt="MJ Comercial e Tecnologia" src="/mj-logo.jpeg" /></span>
             <span className="brand-name">MJ<small>COMERCIAL E TECNOLOGIA</small></span>
           </div>
           <p className="eyebrow">{registering ? "NOVO CADASTRO" : "ACESSO DA EQUIPE"}</p>
@@ -373,7 +372,7 @@ function Sidebar({
       {open ? <button className="mobile-sidebar-backdrop" onClick={onClose} aria-label="Fechar menu" /> : null}
       <aside className={`sidebar ${open ? "sidebar-open" : ""}`}>
         <div className="sidebar-brand">
-          <span className="brand-mark brand-mark-initials">MJ</span>
+          <span className="brand-mark brand-mark-image"><img alt="MJ Comercial e Tecnologia" src="/mj-logo.jpeg" /></span>
           <span className="brand-name">MJ<small>COMERCIAL E TECNOLOGIA</small></span>
         </div>
         <div className="workspace-switcher">
@@ -1186,11 +1185,15 @@ function InventoryHistory({
 
 function CustomersPage({
   customers,
+  canManageMarketing,
   onCreate,
+  onMarketingConsentChange,
   onRefresh,
 }: {
   customers: Customer[];
+  canManageMarketing: boolean;
   onCreate: () => void;
+  onMarketingConsentChange: (customer: Customer) => void;
   onRefresh: () => void;
 }) {
   const [search, setSearch] = useState("");
@@ -1209,12 +1212,22 @@ function CustomersPage({
         {visible.length ? (
           <div className="table-scroll">
             <table className="data-table">
-              <thead><tr><th>Cliente</th><th>CPF/CNPJ</th><th>Telefone</th><th>E-mail</th><th>Endereço</th><th>CEP</th><th>Cadastro</th></tr></thead>
+              <thead><tr><th>Cliente</th><th>CPF/CNPJ</th><th>Telefone</th><th>Novidades WhatsApp</th><th>E-mail</th><th>Endereço</th><th>CEP</th><th>Cadastro</th></tr></thead>
               <tbody>{visible.map((customer) => (
                 <tr key={customer.id}>
                   <td><span className="table-customer"><span className="customer-avatar">{customer.name.charAt(0).toUpperCase()}</span><strong className="table-primary">{customer.name}</strong></span></td>
                   <td className="table-muted">{customer.document || "—"}</td>
                   <td className="table-muted">{customer.phone || "—"}</td>
+                  <td>{canManageMarketing ? (
+                    <button
+                      aria-pressed={customer.marketing_opt_in}
+                      className="small-action button button-secondary"
+                      disabled={!customer.phone}
+                      onClick={() => onMarketingConsentChange(customer)}
+                      title={customer.marketing_opt_in ? "Revogar consentimento" : "Registrar consentimento"}
+                      type="button"
+                    >{customer.marketing_opt_in ? "Autorizado" : "Não autorizado"}</button>
+                  ) : <span className="table-muted">{customer.marketing_opt_in ? "Autorizado" : "Não autorizado"}</span>}</td>
                   <td className="table-muted">{customer.email || "—"}</td>
                   <td className="table-muted">{customer.address || "—"}</td>
                   <td className="table-muted">{customer.postal_code || "—"}</td>
@@ -1235,7 +1248,7 @@ function CustomerForm({
   onSave,
 }: {
   onClose: () => void;
-  onSave: (draft: { name: string; phone: string; email: string; document: string; address: string; postal_code: string }) => Promise<void>;
+  onSave: (draft: { name: string; phone: string; email: string; document: string; address: string; postal_code: string; marketing_opt_in: boolean }) => Promise<void>;
 }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -1243,6 +1256,7 @@ function CustomerForm({
   const [document, setDocument] = useState("");
   const [address, setAddress] = useState("");
   const [postalCode, setPostalCode] = useState("");
+  const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -1251,7 +1265,7 @@ function CustomerForm({
     setError("");
     setBusy(true);
     try {
-      await onSave({ name, phone, email, document, address, postal_code: postalCode });
+      await onSave({ name, phone, email, document, address, postal_code: postalCode, marketing_opt_in: marketingOptIn });
       onClose();
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : "Não foi possível salvar o cliente.");
@@ -1265,11 +1279,21 @@ function CustomerForm({
       <FormShell footer={<><Button onClick={onClose} variant="ghost">Cancelar</Button><Button loading={busy} type="submit">Salvar cliente</Button></>} onSubmit={submit}>
         <div className="form-grid form-grid-single">
           <Field autoComplete="name" label="Nome completo" maxLength={160} onChange={(event) => setName(event.target.value)} placeholder="Nome da pessoa" required value={name} />
-          <Field autoComplete="tel" label="Telefone / WhatsApp" maxLength={32} onChange={(event) => setPhone(event.target.value)} placeholder="+55 (11) 99999-9999" type="tel" value={phone} />
+          <Field autoComplete="tel" label="Telefone / WhatsApp" maxLength={32} onChange={(event) => {
+            setPhone(event.target.value);
+            if (!event.target.value.trim()) setMarketingOptIn(false);
+          }} placeholder="+55 (11) 99999-9999" type="tel" value={phone} />
           <Field autoComplete="email" label="E-mail" maxLength={320} onChange={(event) => setEmail(event.target.value)} placeholder="cliente@email.com" type="email" value={email} />
           <Field autoComplete="off" label="CPF/CNPJ" maxLength={18} onChange={(event) => setDocument(event.target.value)} placeholder="000.000.000-00 ou 00.000.000/0000-00" value={document} />
           <Field autoComplete="street-address" label="Endereço" maxLength={500} onChange={(event) => setAddress(event.target.value)} placeholder="Rua, número, complemento, bairro e cidade/UF" value={address} />
           <Field autoComplete="postal-code" label="CEP" maxLength={10} onChange={(event) => setPostalCode(event.target.value)} placeholder="00000-000" value={postalCode} />
+          <label className="toggle-field">
+            <span className="toggle-copy"><strong>Autoriza novidades pelo WhatsApp</strong><small>Marque somente após receber autorização explícita. Recomendações semanais; cancelamento respondendo SAIR.</small></span>
+            <input checked={marketingOptIn} disabled={!phone.trim()} onChange={(event) => {
+              if (event.target.checked && !window.confirm("Confirma que esta pessoa autorizou receber novidades pelo WhatsApp?")) return;
+              setMarketingOptIn(event.target.checked);
+            }} type="checkbox" />
+          </label>
         </div>
         <FormError>{error}</FormError>
       </FormShell>
@@ -1639,7 +1663,7 @@ function ManagementAppContent() {
     if (result.id) setProductModal(null);
   }
 
-  async function saveCustomer(draft: { name: string; phone: string; email: string; document: string; address: string; postal_code: string }) {
+  async function saveCustomer(draft: { name: string; phone: string; email: string; document: string; address: string; postal_code: string; marketing_opt_in: boolean }) {
     if (!token) throw new Error("Sua sessão expirou.");
     await api<Customer>("/api/v1/admin/customers", token, {
       method: "POST",
@@ -1650,10 +1674,33 @@ function ManagementAppContent() {
         document: draft.document.trim() || null,
         address: draft.address.trim() || null,
         postal_code: draft.postal_code.trim() || null,
+        marketing_opt_in: draft.marketing_opt_in,
       }),
     });
     await refreshCurrent();
     toast("success", "Cliente cadastrado.");
+  }
+
+  async function updateCustomerMarketingConsent(customer: Customer) {
+    if (!token) throw new Error("Sua sessão expirou.");
+    if (
+      !customer.marketing_opt_in
+      && !window.confirm("Confirma que este cliente autorizou receber novidades semanais pelo WhatsApp?")
+    ) return;
+    try {
+      await api<Customer>(
+        `/api/v1/admin/customers/${customer.id}/marketing-consent`,
+        token,
+        {
+          method: "POST",
+          body: JSON.stringify({ marketing_opt_in: !customer.marketing_opt_in }),
+        },
+      );
+      await refreshCurrent();
+      toast("success", customer.marketing_opt_in ? "Consentimento revogado." : "Consentimento registrado.");
+    } catch (issue) {
+      toast("error", issue instanceof Error ? issue.message : "Não foi possível atualizar o consentimento.");
+    }
   }
 
   async function saveInventory(draft: { quantity_delta: string; note: string }) {
@@ -1695,7 +1742,7 @@ function ManagementAppContent() {
   }
 
   if (!ready || (loading && !session)) {
-    return <div className="app-loading"><span className="brand-mark"><Command size={20} /></span><div className="loading-indicator" /><span>Preparando seu espaço...</span></div>;
+    return <div className="app-loading"><span className="brand-mark brand-mark-image"><img alt="MJ Comercial e Tecnologia" src="/mj-logo.jpeg" /></span><div className="loading-indicator" /><span>Preparando seu espaço...</span></div>;
   }
   if (!session || !token) return <LoginScreen onLogin={login} />;
 
@@ -1767,6 +1814,8 @@ function ManagementAppContent() {
             customers={data.customers}
             orders={data.orders}
             products={data.products}
+            token={token}
+            canManageCampaigns={session.tenant.role === "company_admin"}
             tenantSlug={session.tenant.slug}
           />
         ) : null}
@@ -1790,7 +1839,9 @@ function ManagementAppContent() {
         {view === "customers" ? (
           <CustomersPage
             customers={data.customers}
+            canManageMarketing={session.tenant.role === "company_admin"}
             onCreate={() => setCustomerModal(true)}
+            onMarketingConsentChange={updateCustomerMarketingConsent}
             onRefresh={() => void refreshCurrent()}
           />
         ) : null}

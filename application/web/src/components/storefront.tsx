@@ -2,7 +2,6 @@
 
 import {
   ArrowUpRight,
-  Command,
   LoaderCircle,
   PackageOpen,
   Search,
@@ -34,6 +33,7 @@ function CheckoutForm({
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -52,6 +52,7 @@ function CheckoutForm({
             customer_name: name.trim(),
             phone: phone.trim() || null,
             email: email.trim() || null,
+            marketing_opt_in: marketingOptIn,
             fulfillment_method: fulfillment,
             items: selectedIds.map((product_id) => ({ product_id, quantity: "1" })),
           }),
@@ -82,11 +83,18 @@ function CheckoutForm({
             ))}
           </div>
           <Field autoComplete="name" autoFocus label="Nome" maxLength={160} onChange={(event) => setName(event.target.value)} required value={name} />
-          <Field autoComplete="tel" label="Telefone / WhatsApp" maxLength={32} onChange={(event) => setPhone(event.target.value)} placeholder="Informe telefone ou e-mail" type="tel" value={phone} />
+          <Field autoComplete="tel" label="Telefone / WhatsApp" maxLength={32} onChange={(event) => {
+            setPhone(event.target.value);
+            if (!event.target.value.trim()) setMarketingOptIn(false);
+          }} placeholder="Informe telefone ou e-mail" type="tel" value={phone} />
           <Field autoComplete="email" label="E-mail (opcional)" onChange={(event) => setEmail(event.target.value)} type="email" value={email} />
           <SelectField label="Forma de recebimento" onChange={(event) => setFulfillment(event.target.value as "pickup" | "delivery")} value={fulfillment}>
             <option value="pickup">Retirada na loja</option><option value="delivery">Entrega local</option>
           </SelectField>
+          <label className="toggle-field">
+            <span className="toggle-copy"><strong>Quero receber novidades pelo WhatsApp</strong><small>Uma recomendação de produtos por semana. Você pode cancelar respondendo SAIR.</small></span>
+            <input checked={marketingOptIn} disabled={!phone.trim()} onChange={(event) => setMarketingOptIn(event.target.checked)} type="checkbox" />
+          </label>
           {!phone.trim() && !email.trim() ? <p className="checkout-contact-hint">Informe telefone ou e-mail para a equipe entrar em contato.</p> : null}
           <FormError>{error}</FormError>
           <p className="checkout-disclaimer">Pedido sem cobrança. A loja confirmará disponibilidade, entrega e pagamento diretamente com você.</p>
@@ -156,7 +164,7 @@ export function Storefront({ tenantSlug }: { tenantSlug: string }) {
     <main className="storefront">
       <header className="store-header">
         <a className="store-brand" href={`/catalog/${tenantSlug}`}>
-          <span className="brand-mark"><Command size={19} strokeWidth={2.2} /></span>
+          <span className="brand-mark brand-mark-image"><img alt="MJ Comercial e Tecnologia" src="/mj-logo.jpeg" /></span>
           <span>{storeName}<small>CATÁLOGO DIGITAL</small></span>
         </a>
         <div className="store-header-right">
@@ -280,7 +288,7 @@ export function Storefront({ tenantSlug }: { tenantSlug: string }) {
       </section>
 
       <footer className="store-footer">
-        <span className="store-footer-brand"><span className="brand-mark"><Command size={16} /></span>{storeName}</span>
+        <span className="store-footer-brand"><span className="brand-mark brand-mark-image"><img alt="MJ Comercial e Tecnologia" src="/mj-logo.jpeg" /></span>{storeName}</span>
         <span>Preços e disponibilidade sujeitos a confirmação pela equipe da loja.</span>
         <a href="#produtos">Voltar ao catálogo ↑</a>
       </footer>

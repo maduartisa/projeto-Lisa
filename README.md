@@ -14,7 +14,7 @@ Documentação do projeto:
 
 O projeto CDK em [`infrastructure/`](infrastructure/README.md) contém a infraestrutura-base para AWS; não foi implantado. A implantação da aplicação em Lightsail usa o Compose em [`compose.lightsail.yaml`](compose.lightsail.yaml), separado do ambiente local.
 
-A aplicação em [`application/`](application/README.md) inclui uma interface web responsiva para catálogo e operação comercial, com autenticação multiempresa, clientes, equipe e perfis, produtos com variações de tamanho/cor e SKU próprio, compras, estoque, pedidos online sem cobrança, PDV operacional, financeiro básico e auditoria de acessos. Gateways de pagamento, emissão fiscal e chatbot WhatsApp/IA continuam como fases futuras.
+A aplicação em [`application/`](application/README.md) inclui uma interface web responsiva para catálogo e operação comercial, com autenticação multiempresa, clientes, equipe e perfis, produtos com variações de tamanho/cor e SKU próprio, compras, estoque, pedidos online sem cobrança, PDV operacional, financeiro básico, auditoria de acessos e campanhas semanais preditivas no WhatsApp sob consentimento e aprovação da administradora. Gateways de pagamento, emissão fiscal e chatbot continuam como fases futuras.
 
 ## Executar localmente no Windows
 

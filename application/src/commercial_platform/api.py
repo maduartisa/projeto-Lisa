@@ -2,13 +2,17 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 import hashlib
+import hmac
+import json
 import re
 from typing import Annotated
+from urllib.parse import urlsplit
 from uuid import UUID
 
 import jwt
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
@@ -22,6 +26,8 @@ from commercial_platform.models import (
     FulfillmentMethod,
     InventoryMovement,
     InventoryMovementType,
+    MarketingAutomation,
+    MarketingCampaign,
     MembershipRole,
     Order,
     OrderItem,
@@ -41,6 +47,7 @@ from commercial_platform.schemas import (
     AccessLogResponse,
     CurrentUserResponse,
     CustomerCreate,
+    CustomerMarketingConsent,
     CustomerResponse,
     EmployeeCreate,
     EmployeeResponse,
@@ -50,6 +57,11 @@ from commercial_platform.schemas import (
     InventoryAdjustment,
     InventoryMovementResponse,
     LoginRequest,
+    MarketingAutomationActivation,
+    MarketingCampaignResponse,
+    MarketingPreviewResponse,
+    MarketingSettingsResponse,
+    MarketingSettingsUpsert,
     OrderCreate,
     OrderResponse,
     OrderStatusUpdate,
@@ -79,6 +91,13 @@ from commercial_platform.security import (
     hash_password,
     token_ids,
     verify_password,
+)
+from commercial_platform.marketing import (
+    eligible_customers,
+    encrypt_access_token,
+    next_campaign_run,
+    normalize_whatsapp_phone,
+    recommend_product,
 )
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -110,6 +129,7 @@ class AuthContext:
 def create_app(settings: Settings, session_factory: sessionmaker[Session]) -> FastAPI:
     app = FastAPI(title="Commercial Platform API", version="0.1.0")
     app.state.session_factory = session_factory
+    app.state.settings = settings
     get_session = session_dependency(session_factory)
     router = APIRouter(prefix="/api/v1")
 
@@ -443,6 +463,11 @@ def create_app(settings: Settings, session_factory: sessionmaker[Session]) -> Fa
         )
         if tenant is None:
             raise HTTPException(status_code=404, detail="Catálogo não encontrado.")
+        if payload.marketing_opt_in and normalize_whatsapp_phone(payload.phone or "") is None:
+            raise HTTPException(
+                status_code=422,
+                detail="Informe um telefone válido para autorizar novidades pelo WhatsApp.",
+            )
         requested = sorted(payload.items, key=lambda item: item.product_id)
         products = list(
             session.scalars(
@@ -494,6 +519,10 @@ def create_app(settings: Settings, session_factory: sessionmaker[Session]) -> Fa
             name=payload.customer_name,
             phone=payload.phone,
             email=str(payload.email).lower() if payload.email else None,
+            marketing_opt_in=payload.marketing_opt_in,
+            marketing_opt_in_at=(
+                datetime.now(timezone.utc) if payload.marketing_opt_in else None
+            ),
         )
         session.add(customer)
         session.flush()
@@ -773,6 +802,11 @@ def create_app(settings: Settings, session_factory: sessionmaker[Session]) -> Fa
             MembershipRole.COUNTER_OPERATOR,
             MembershipRole.HUMAN_SUPPORT,
         )
+        if payload.marketing_opt_in and normalize_whatsapp_phone(payload.phone or "") is None:
+            raise HTTPException(
+                status_code=422,
+                detail="Informe um telefone válido para autorizar novidades pelo WhatsApp.",
+            )
         customer = Customer(
             tenant_id=context.tenant.id,
             name=payload.name.strip(),
@@ -781,8 +815,405 @@ def create_app(settings: Settings, session_factory: sessionmaker[Session]) -> Fa
             document=payload.document,
             address=payload.address,
             postal_code=payload.postal_code,
+            marketing_opt_in=payload.marketing_opt_in,
+            marketing_opt_in_at=(
+                datetime.now(timezone.utc) if payload.marketing_opt_in else None
+            ),
         )
         session.add(customer)
+        session.commit()
+        return customer
+
+    @router.get(
+        "/admin/marketing/settings",
+        response_model=MarketingSettingsResponse,
+    )
+    def get_marketing_settings(
+        context: Annotated[AuthContext, Depends(current_context)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> dict:
+        require_role(context, MembershipRole.COMPANY_ADMIN)
+        automation = session.scalar(
+            select(MarketingAutomation).where(
+                MarketingAutomation.tenant_id == context.tenant.id
+            )
+        )
+        return {
+            "configured": automation is not None,
+            "active": automation.is_active if automation else False,
+            "meta_phone_number_id": (
+                automation.meta_phone_number_id if automation else None
+            ),
+            "meta_template_name": (
+                automation.meta_template_name if automation else None
+            ),
+            "meta_template_language": (
+                automation.meta_template_language if automation else None
+            ),
+            "weekday": automation.weekday if automation else 2,
+            "send_hour": automation.send_hour if automation else 10,
+            "next_run_at": automation.next_run_at if automation else None,
+            "last_run_at": automation.last_run_at if automation else None,
+            "opted_in_customer_count": len(
+                eligible_customers(session, context.tenant.id)
+            ),
+        }
+
+    @router.post(
+        "/admin/marketing/settings",
+        response_model=MarketingSettingsResponse,
+    )
+    def save_marketing_settings(
+        payload: MarketingSettingsUpsert,
+        context: Annotated[AuthContext, Depends(current_context)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> dict:
+        require_role(context, MembershipRole.COMPANY_ADMIN)
+        automation = session.scalar(
+            select(MarketingAutomation).where(
+                MarketingAutomation.tenant_id == context.tenant.id
+            )
+        )
+        encrypted_token = None
+        if payload.meta_access_token:
+            try:
+                encrypted_token = encrypt_access_token(
+                    payload.meta_access_token, settings
+                )
+            except RuntimeError as error:
+                raise HTTPException(status_code=503, detail=str(error)) from None
+        elif automation is None:
+            raise HTTPException(
+                status_code=422,
+                detail="Informe o token de acesso Meta para configurar esta empresa.",
+            )
+        phone_number_owner = session.scalar(
+            select(MarketingAutomation.tenant_id).where(
+                MarketingAutomation.meta_phone_number_id
+                == payload.meta_phone_number_id,
+                MarketingAutomation.tenant_id != context.tenant.id,
+            )
+        )
+        if phone_number_owner is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Este número Meta já está conectado a outra empresa.",
+            )
+        if automation is None:
+            automation = MarketingAutomation(
+                tenant_id=context.tenant.id,
+                meta_phone_number_id=payload.meta_phone_number_id,
+                meta_access_token_encrypted=encrypted_token or "",
+                meta_template_name=payload.meta_template_name,
+                meta_template_language=payload.meta_template_language,
+                weekday=2,
+                send_hour=10,
+            )
+            session.add(automation)
+        else:
+            automation.meta_phone_number_id = payload.meta_phone_number_id
+            if encrypted_token:
+                automation.meta_access_token_encrypted = encrypted_token
+            automation.meta_template_name = payload.meta_template_name
+            automation.meta_template_language = payload.meta_template_language
+            automation.is_active = False
+            automation.next_run_at = None
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Não foi possível vincular este número Meta a esta empresa.",
+            ) from None
+        return {
+            "configured": True,
+            "active": automation.is_active,
+            "meta_phone_number_id": automation.meta_phone_number_id,
+            "meta_template_name": automation.meta_template_name,
+            "meta_template_language": automation.meta_template_language,
+            "weekday": automation.weekday,
+            "send_hour": automation.send_hour,
+            "next_run_at": automation.next_run_at,
+            "last_run_at": automation.last_run_at,
+            "opted_in_customer_count": len(
+                eligible_customers(session, context.tenant.id)
+            ),
+        }
+
+    @router.get(
+        "/admin/marketing/preview",
+        response_model=MarketingPreviewResponse,
+    )
+    def preview_marketing_campaign(
+        context: Annotated[AuthContext, Depends(current_context)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> dict:
+        require_role(context, MembershipRole.COMPANY_ADMIN)
+        product = recommend_product(session, context.tenant.id)
+        if product is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Cadastre produtos ativos com estoque para gerar uma sugestão.",
+            )
+        automation = session.scalar(
+            select(MarketingAutomation).where(
+                MarketingAutomation.tenant_id == context.tenant.id
+            )
+        )
+        catalog_url = (
+            f"{settings.public_base_url.rstrip('/')}/catalog/{context.tenant.slug}"
+            if settings.public_base_url
+            else f"/catalog/{context.tenant.slug}"
+        )
+        return {
+            "product_name": product.name,
+            "product_category": product.category,
+            "product_price": product.price,
+            "eligible_customer_count": len(
+                eligible_customers(session, context.tenant.id)
+            ),
+            "scheduled_for": (
+                automation.next_run_at
+                if automation and automation.next_run_at
+                else next_campaign_run()
+            ),
+            "message_preview": (
+                f"Olá, {{nome}}! Nossa sugestão da semana: {product.name} "
+                f"({product.category}) por R$ {product.price}. Confira: {catalog_url}. "
+                "Responda SAIR para cancelar as novidades."
+            ),
+        }
+
+    @router.post(
+        "/admin/marketing/automation",
+        response_model=MarketingSettingsResponse,
+    )
+    def set_marketing_automation(
+        payload: MarketingAutomationActivation,
+        context: Annotated[AuthContext, Depends(current_context)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> dict:
+        require_role(context, MembershipRole.COMPANY_ADMIN)
+        automation = session.scalar(
+            select(MarketingAutomation).where(
+                MarketingAutomation.tenant_id == context.tenant.id
+            )
+        )
+        if automation is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Configure a conta Meta da empresa antes de ativar campanhas.",
+            )
+        if payload.active:
+            missing = [
+                name
+                for name, value in (
+                    ("MARKETING_ENCRYPTION_KEY", settings.marketing_encryption_key),
+                    ("WHATSAPP_META_APP_SECRET", settings.whatsapp_meta_app_secret),
+                    ("WHATSAPP_WEBHOOK_VERIFY_TOKEN", settings.whatsapp_webhook_verify_token),
+                    ("PUBLIC_BASE_URL", settings.public_base_url),
+                )
+                if not value
+            ]
+            public_url = urlsplit(settings.public_base_url or "")
+            if public_url.scheme != "https" or not public_url.netloc:
+                missing.append("PUBLIC_BASE_URL HTTPS")
+            if missing:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Configure as variáveis obrigatórias: " + ", ".join(missing),
+                )
+            automation.is_active = True
+            automation.next_run_at = next_campaign_run(
+                weekday=automation.weekday, hour=automation.send_hour
+            )
+        else:
+            automation.is_active = False
+            automation.next_run_at = None
+        session.commit()
+        return {
+            "configured": True,
+            "active": automation.is_active,
+            "meta_phone_number_id": automation.meta_phone_number_id,
+            "meta_template_name": automation.meta_template_name,
+            "meta_template_language": automation.meta_template_language,
+            "weekday": automation.weekday,
+            "send_hour": automation.send_hour,
+            "next_run_at": automation.next_run_at,
+            "last_run_at": automation.last_run_at,
+            "opted_in_customer_count": len(
+                eligible_customers(session, context.tenant.id)
+            ),
+        }
+
+    @router.get(
+        "/admin/marketing/campaigns",
+        response_model=list[MarketingCampaignResponse],
+    )
+    def list_marketing_campaigns(
+        context: Annotated[AuthContext, Depends(current_context)],
+        session: Annotated[Session, Depends(get_session)],
+        limit: int = Query(default=20, ge=1, le=100),
+    ) -> list[MarketingCampaign]:
+        require_role(context, MembershipRole.COMPANY_ADMIN)
+        return list(
+            session.scalars(
+                select(MarketingCampaign)
+                .where(MarketingCampaign.tenant_id == context.tenant.id)
+                .order_by(MarketingCampaign.created_at.desc())
+                .limit(limit)
+            ).all()
+        )
+
+    @router.get("/webhooks/whatsapp")
+    def verify_whatsapp_webhook(
+        hub_mode: str | None = Query(default=None, alias="hub.mode"),
+        hub_verify_token: str | None = Query(default=None, alias="hub.verify_token"),
+        hub_challenge: str | None = Query(default=None, alias="hub.challenge"),
+    ) -> PlainTextResponse:
+        verify_token = settings.whatsapp_webhook_verify_token
+        if not verify_token:
+            raise HTTPException(status_code=503, detail="Webhook Meta não configurado.")
+        if (
+            hub_mode != "subscribe"
+            or hub_verify_token is None
+            or not hmac.compare_digest(hub_verify_token, verify_token)
+            or hub_challenge is None
+        ):
+            raise HTTPException(status_code=403, detail="Verificação do webhook inválida.")
+        return PlainTextResponse(hub_challenge)
+
+    @router.post("/webhooks/whatsapp")
+    async def receive_whatsapp_webhook(
+        request: Request,
+        session: Annotated[Session, Depends(get_session)],
+    ) -> dict[str, int]:
+        app_secret = settings.whatsapp_meta_app_secret
+        if not app_secret:
+            raise HTTPException(status_code=503, detail="Webhook Meta não configurado.")
+        body = await request.body()
+        signature = request.headers.get("x-hub-signature-256", "")
+        expected = "sha256=" + hmac.new(
+            app_secret.encode("utf-8"), body, hashlib.sha256
+        ).hexdigest()
+        if not hmac.compare_digest(signature, expected):
+            raise HTTPException(status_code=401, detail="Assinatura Meta inválida.")
+        try:
+            event = json.loads(body)
+        except json.JSONDecodeError:
+            raise HTTPException(status_code=400, detail="Evento Meta inválido.") from None
+        if not isinstance(event, dict):
+            raise HTTPException(status_code=400, detail="Evento Meta inválido.")
+
+        updated_count = 0
+        entries = event.get("entry", [])
+        if not isinstance(entries, list):
+            raise HTTPException(status_code=400, detail="Evento Meta inválido.")
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            changes = entry.get("changes", [])
+            if not isinstance(changes, list):
+                continue
+            for change in changes:
+                if not isinstance(change, dict):
+                    continue
+                value = change.get("value", {})
+                if not isinstance(value, dict):
+                    continue
+                metadata = value.get("metadata", {})
+                phone_number_id = (
+                    metadata.get("phone_number_id")
+                    if isinstance(metadata, dict)
+                    else None
+                )
+                if not isinstance(phone_number_id, str):
+                    continue
+                automation = session.scalar(
+                    select(MarketingAutomation).where(
+                        MarketingAutomation.meta_phone_number_id == phone_number_id
+                    )
+                )
+                if automation is None:
+                    continue
+                messages = value.get("messages", [])
+                if not isinstance(messages, list):
+                    continue
+                for message in messages:
+                    if not isinstance(message, dict):
+                        continue
+                    text_content = message.get("text", {})
+                    sender = message.get("from")
+                    if not isinstance(text_content, dict) or not isinstance(sender, str):
+                        continue
+                    body_text = text_content.get("body", "")
+                    if not isinstance(body_text, str) or body_text.strip().casefold() not in {
+                        "sair",
+                        "parar",
+                        "cancelar",
+                        "stop",
+                        "unsubscribe",
+                    }:
+                        continue
+                    sender_number = normalize_whatsapp_phone(sender)
+                    if sender_number is None:
+                        continue
+                    contacts = list(
+                        session.scalars(
+                            select(Customer).where(
+                                Customer.tenant_id == automation.tenant_id,
+                                Customer.marketing_opt_in.is_(True),
+                                Customer.phone.is_not(None),
+                            )
+                        ).all()
+                    )
+                    customer = next(
+                        (
+                            contact
+                            for contact in contacts
+                            if normalize_whatsapp_phone(contact.phone or "") == sender_number
+                        ),
+                        None,
+                    )
+                    if customer is not None:
+                        customer.marketing_opt_in = False
+                        customer.marketing_opt_out_at = datetime.now(timezone.utc)
+                        updated_count += 1
+        session.commit()
+        return {"opt_outs_recorded": updated_count}
+
+    @router.post(
+        "/admin/customers/{customer_id}/marketing-consent",
+        response_model=CustomerResponse,
+    )
+    def update_customer_marketing_consent(
+        customer_id: UUID,
+        payload: CustomerMarketingConsent,
+        context: Annotated[AuthContext, Depends(current_context)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> Customer:
+        require_role(context, MembershipRole.COMPANY_ADMIN)
+        customer = session.scalar(
+            select(Customer).where(
+                Customer.id == customer_id,
+                Customer.tenant_id == context.tenant.id,
+            )
+        )
+        if customer is None:
+            raise HTTPException(status_code=404, detail="Cliente não encontrado.")
+        if payload.marketing_opt_in and normalize_whatsapp_phone(customer.phone or "") is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Cadastre um telefone válido antes de registrar o consentimento.",
+            )
+        now = datetime.now(timezone.utc)
+        customer.marketing_opt_in = payload.marketing_opt_in
+        if payload.marketing_opt_in:
+            customer.marketing_opt_in_at = now
+            customer.marketing_opt_out_at = None
+        else:
+            customer.marketing_opt_out_at = now
         session.commit()
         return customer
 

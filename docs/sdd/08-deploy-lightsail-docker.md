@@ -15,7 +15,7 @@ O Compose usa a porta 8080 do host para evitar conflito com serviços que já po
 - Associe um IPv4 estático à instância para manter o endereço após parar e iniciar a máquina. Confira os custos e as condições do Lightsail.
 - No firewall do Lightsail, permita TCP 22 somente a partir do IP do operador e TCP 8080 para os clientes que acessarão o site. Não abra 3000, 5432 ou 8000.
 - O banco de dados deste piloto fica na mesma instância. Faça backups fora dela e teste restauração; o volume Docker não substitui backup.
-- Este Compose não implementa chatbot ou webhook WhatsApp. Não configure um callback Meta até que essas funções estejam implementadas e testadas.
+- O Compose inclui o gerador e worker de campanhas semanais, mas este perfil HTTP não pode ativá-los: a Meta exige webhook HTTPS público e template promocional aprovado.
 - Este guia prepara a implantação; não cria nem atualiza recursos na conta AWS.
 
 ## Preparar a instância
@@ -59,6 +59,8 @@ chmod 600 .env.lightsail
 
 O arquivo `.env.lightsail` é ignorado pelo Git e contém segredos. Não o publique, não o envie em logs e não gere novos segredos em uma instalação já em uso.
 
+As variáveis de marketing são opcionais para este piloto HTTP. Só as configure depois de publicar HTTPS em um domínio com certificado válido. `MARKETING_ENCRYPTION_KEY` deve ser uma chave Fernet gerada com `Fernet.generate_key()` e permanecer estável; a mesma chave e os valores `WHATSAPP_META_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN` e `PUBLIC_BASE_URL` devem ser fornecidos aos serviços `api` e `marketing-worker`. Nunca coloque token de acesso Meta neste arquivo: a administradora o cadastra no painel, onde fica criptografado por empresa.
+
 ## Validar e iniciar
 
 Na raiz `/opt/lisa/app-lightsail`, valide a configuração e inicie os serviços:
@@ -86,7 +88,7 @@ Ver estado e logs:
 
 ```bash
 sudo docker compose --env-file .env.lightsail -f compose.lightsail.yaml ps
-sudo docker compose --env-file .env.lightsail -f compose.lightsail.yaml logs --tail=100 api web caddy db
+sudo docker compose --env-file .env.lightsail -f compose.lightsail.yaml logs --tail=100 api web caddy db marketing-worker
 ```
 
 Antes de atualizar, faça backup do banco. Se os arquivos Compose ou Caddyfile tiverem alterações locais, não force o `git pull`; preserve essas alterações e alinhe-as aos arquivos versionados sem substituir `.env.lightsail`.
@@ -107,6 +109,6 @@ sudo docker compose --env-file .env.lightsail -f compose.lightsail.yaml exec -T 
 
 Monitore espaço em disco, memória, logs, custos e a validade dos backups. Teste periodicamente a restauração em uma instância separada antes de confiar em dados reais.
 
-## WhatsApp
+## Campanhas semanais pelo WhatsApp
 
-O chatbot e o webhook Meta não estão incluídos nesta implantação. Não configure um callback até que o webhook HTTPS, as respostas aprovadas e o encaminhamento humano estejam implementados e testados. Não coloque tokens no repositório nem neste chat.
+Para ativar campanhas, primeiro configure domínio e HTTPS válido no Caddyfile e atualize o firewall para permitir HTTPS. Em seguida, cadastre o callback `https://SEU_HOST/api/v1/webhooks/whatsapp` na Meta, configure o segredo do app e token de verificação e aprove um template de categoria marketing com as cinco variáveis documentadas em `application/README.md`. A administradora configura a conta de cada empresa no painel, revisa a prévia e aprova o envio às quartas-feiras às 10h (Brasília). O worker só envia a contatos com consentimento explícito; `SAIR`/`PARAR` revoga o consentimento. Sem HTTPS, conta Meta e template aprovado, mantenha a automação desativada. Nunca coloque tokens no repositório nem neste chat.

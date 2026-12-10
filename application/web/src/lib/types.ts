@@ -44,6 +44,9 @@ export type Customer = {
   document: string | null;
   address: string | null;
   postal_code: string | null;
+  marketing_opt_in: boolean;
+  marketing_opt_in_at: string | null;
+  marketing_opt_out_at: string | null;
   created_at: string;
 };
 

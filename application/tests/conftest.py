@@ -1,4 +1,5 @@
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -23,6 +24,10 @@ def client(tmp_path):
     settings = Settings(
         database_url=str(engine.url),
         jwt_secret_key="test-key-that-is-at-least-thirty-two-characters",
+        marketing_encryption_key=Fernet.generate_key().decode("ascii"),
+        whatsapp_meta_app_secret="test-meta-app-secret",
+        whatsapp_webhook_verify_token="test-webhook-verify-token",
+        public_base_url="https://shop.example",
     )
     app = create_app(settings, sessions)
     with sessions.begin() as session:

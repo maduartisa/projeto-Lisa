@@ -12,6 +12,7 @@ from sqlalchemy import (
     Index,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -198,6 +199,101 @@ class Customer(Base):
     document: Mapped[str | None] = mapped_column(String(14))
     address: Mapped[str | None] = mapped_column(String(500))
     postal_code: Mapped[str | None] = mapped_column(String(8))
+    marketing_opt_in: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    marketing_opt_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    marketing_opt_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class MarketingAutomation(Base):
+    __tablename__ = "marketing_automations"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", name="uq_marketing_automations_tenant"),
+        UniqueConstraint("meta_phone_number_id", name="uq_marketing_meta_phone_number"),
+        CheckConstraint("weekday BETWEEN 0 AND 6", name="ck_marketing_weekday"),
+        CheckConstraint("send_hour BETWEEN 0 AND 23", name="ck_marketing_send_hour"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    meta_phone_number_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    meta_access_token_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    meta_template_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    meta_template_language: Mapped[str] = mapped_column(String(16), nullable=False, default="pt_BR")
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    weekday: Mapped[int] = mapped_column(nullable=False, default=2)
+    send_hour: Mapped[int] = mapped_column(nullable=False, default=10)
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
+
+
+class MarketingCampaign(Base):
+    __tablename__ = "marketing_campaigns"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_marketing_campaigns_tenant_id"),
+        CheckConstraint(
+            "status IN ('sending', 'sent', 'partial', 'failed', 'no_recipients')",
+            name="ck_marketing_campaign_status",
+        ),
+        Index("ix_marketing_campaigns_tenant_created", "tenant_id", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    product_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    product_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    product_category: Mapped[str] = mapped_column(String(100), nullable=False)
+    product_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    catalog_url: Mapped[str] = mapped_column(String(512), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="sending")
+    recipient_count: Mapped[int] = mapped_column(nullable=False, default=0)
+    sent_count: Mapped[int] = mapped_column(nullable=False, default=0)
+    failed_count: Mapped[int] = mapped_column(nullable=False, default=0)
+    scheduled_for: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class MarketingCampaignRecipient(Base):
+    __tablename__ = "marketing_campaign_recipients"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "campaign_id"],
+            ["marketing_campaigns.tenant_id", "marketing_campaigns.id"],
+            ondelete="CASCADE",
+            name="fk_marketing_recipient_campaign_tenant",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "customer_id"],
+            ["customers.tenant_id", "customers.id"],
+            ondelete="RESTRICT",
+            name="fk_marketing_recipient_customer_tenant",
+        ),
+        UniqueConstraint("campaign_id", "customer_id", name="uq_marketing_recipient"),
+        CheckConstraint(
+            "status IN ('pending', 'sending', 'sent', 'failed', 'skipped')",
+            name="ck_marketing_recipient_status",
+        ),
+        Index("ix_marketing_recipients_campaign_status", "campaign_id", "status"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    campaign_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    customer_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    phone: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    provider_message_id: Mapped[str | None] = mapped_column(String(256))
+    failure_reason: Mapped[str | None] = mapped_column(String(128))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 

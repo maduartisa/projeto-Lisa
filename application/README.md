@@ -1,6 +1,6 @@
 # Aplicação — automação comercial
 
-A aplicação reúne API FastAPI e interface web responsiva para catálogo, operação de balcão e administração multiempresa. Inclui cadastro de clientes com CPF/CNPJ e endereço; produtos com grade de tamanho/cor por SKU, código de barras, NCM, CST/CSOSN, preço de custo e alíquotas informativas de ICMS, IPI, PIS e COFINS; fornecedores, funcionários, compras, estoque, pedidos, contas a pagar/receber e auditoria de acessos. As alíquotas são editáveis para referência da empresa no DF, não calculam tributos automaticamente e devem ser confirmadas com a contabilidade. O checkout online apenas envia pedido para confirmação e não processa pagamentos.
+A aplicação reúne API FastAPI e interface web responsiva para catálogo, operação de balcão e administração multiempresa. Inclui cadastro de clientes com CPF/CNPJ, endereço e consentimento de marketing; produtos com grade de tamanho/cor por SKU, código de barras, NCM, CST/CSOSN, preço de custo e alíquotas informativas de ICMS, IPI, PIS e COFINS; fornecedores, funcionários, compras, estoque, pedidos, contas a pagar/receber e auditoria de acessos. As alíquotas são editáveis para referência da empresa no DF, não calculam tributos automaticamente e devem ser confirmadas com a contabilidade. O checkout online apenas envia pedido para confirmação e não processa pagamentos.
 
 ## Teste rápido com dados fictícios
 
@@ -39,6 +39,19 @@ Abra `http://localhost:3000` e cadastre uma empresa ou entre com uma conta exist
 Essa configuração é somente para desenvolvimento local: as portas publicadas aceitam conexões apenas de `127.0.0.1`, e a senha e a chave JWT padrão são valores locais de demonstração. Não use esses valores em produção nem exponha esse Compose à Internet. Para publicar o site na Lightsail, siga o [guia de deploy com Docker e HTTPS](../docs/sdd/08-deploy-lightsail-docker.md).
 
 Na tela inicial, use **Cadastre sua empresa** para criar uma empresa e o primeiro acesso de administradora. Informe nome da empresa, identificador único, nome da administradora, e-mail e senha com pelo menos 12 caracteres. Após o cadastro, a sessão é iniciada automaticamente; os próximos acessos usam e-mail, senha e identificador da empresa. O cadastro está disponível para usuários com acesso ao serviço e não substitui controles de habilitação comercial.
+
+## Campanhas semanais pelo WhatsApp
+
+O painel **WhatsApp** gera uma recomendação local usando vendas concluídas dos últimos 90 dias, categoria e saldo disponível; não envia dados a um modelo de IA externo e não inventa descontos. Cada empresa configura seu próprio número/conta WhatsApp Business Cloud API, conectado pelo app Meta da plataforma. Tokens de acesso são criptografados por empresa no banco com `MARKETING_ENCRYPTION_KEY` e nunca são devolvidos pela API; o segredo e o token de verificação do app Meta ficam somente no ambiente do servidor.
+
+Antes de ativar a automação:
+
+1. Configure uma URL pública HTTPS em `PUBLIC_BASE_URL` e os segredos `MARKETING_ENCRYPTION_KEY`, `WHATSAPP_META_APP_SECRET` e `WHATSAPP_WEBHOOK_VERIFY_TOKEN` no `.env.lightsail`. Gere uma chave Fernet com `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`; mantenha a mesma chave no serviço `api` e `marketing-worker`.
+2. Crie e aprove na Meta um template de categoria marketing com cinco variáveis de corpo, nessa ordem: nome do cliente, produto recomendado, preço, categoria e URL do catálogo. Inclua no texto “Responda SAIR para cancelar as novidades”. O nome configurado no painel deve corresponder exatamente ao template aprovado; o idioma padrão é `pt_BR`.
+3. Configure na Meta o webhook `https://SEU_HOST/api/v1/webhooks/whatsapp`, usando o mesmo token de verificação e segredo do app configurados no ambiente, e assine eventos de mensagens. Respostas `SAIR`, `PARAR`, `CANCELAR`, `STOP` ou `UNSUBSCRIBE` revogam o consentimento.
+4. No cadastro do cliente ou checkout, obtenha consentimento explícito e mantenha telefone válido. A lista só inclui contatos autorizados; cada cliente pode revogar pelo webhook ou pelo painel. A administradora revisa a prévia e aprova a ativação. Depois disso, o worker gera uma nova recomendação e envia uma vez por semana, às quartas-feiras às 10h (horário de Brasília).
+
+O serviço `marketing-worker` é iniciado pelo Compose de Lightsail. As campanhas não enviam enquanto a conta, as variáveis secretas, o template aprovado e a aprovação da administradora não estiverem configurados. Sem domínio com HTTPS público, a validação do webhook da Meta e a ativação ficam indisponíveis. O status e falhas por destinatário são registrados no histórico da empresa; tokens e corpos de erro da Meta não são armazenados.
 
 ## Requisitos para PostgreSQL
 
@@ -89,6 +102,9 @@ A importação registra a compra como recebida imediatamente, lança os itens no
 - `GET|POST /api/v1/admin/products`: consulta e cadastro de produtos por empresa.
 - `PATCH /api/v1/admin/products/{product_id}`: atualização de produto.
 - `GET|POST /api/v1/admin/customers`: consulta e cadastro de clientes por empresa.
+- `POST /api/v1/admin/customers/{customer_id}/marketing-consent`: registra ou revoga consentimento para novidades no WhatsApp (administradora).
+- `GET|POST /api/v1/admin/marketing/settings`, `GET /api/v1/admin/marketing/preview`, `POST /api/v1/admin/marketing/automation`, `GET /api/v1/admin/marketing/campaigns`: configuração segura da conta da empresa, prévia, ativação aprovada e histórico semanal (administradora).
+- `GET|POST /api/v1/webhooks/whatsapp`: verificação Meta e processamento de descadastro assinado.
 - `GET|POST /api/v1/admin/suppliers`: consulta e cadastro de fornecedores.
 - `GET|POST /api/v1/admin/employees`, `PATCH /api/v1/admin/employees/{membership_id}`: gestão de funcionários e acessos (administradora).
 - `GET|POST /api/v1/admin/purchases`, `PATCH /api/v1/admin/purchases/{purchase_id}/status`: compras; ao receber, registra entradas de estoque e conta a pagar.
@@ -105,7 +121,7 @@ O token não aceita seleção livre de tenant em headers ou parâmetros. Em cada
 
 Todos os recursos operacionais são consultados no escopo do tenant autenticado, reforçado por chaves estrangeiras compostas no banco. Produtos em grade são cadastrados como uma linha por combinação de atributos, com SKU, preço e estoque independentes. O pedido guarda preço e total do momento da cotação. O estoque só é baixado ao concluir um pedido, com linhas de movimentação correspondentes na mesma transação; falta de saldo rejeita a conclusão sem alterações parciais. Receber uma compra adiciona o saldo e cria conta a pagar na mesma operação. A auditoria registra logins bem-sucedidos e chamadas autenticadas, sem registrar senhas ou tokens.
 
-Esta versão não integra gateway de pagamento, emissão fiscal, conciliação bancária, fechamento de caixa, WhatsApp/IA nem emissão de nota fiscal; não use os lançamentos como substituto de contabilidade ou transação bancária.
+Esta versão não integra gateway de pagamento, emissão fiscal, conciliação bancária, fechamento de caixa nem emissão de nota fiscal; não use os lançamentos como substituto de contabilidade ou transação bancária. A geração promocional é local e baseada em regras; a entrega pelo WhatsApp depende da configuração e aprovação da Meta descritas acima.
 
 ## Testes locais
 

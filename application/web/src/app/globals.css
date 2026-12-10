@@ -75,6 +75,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   background: linear-gradient(135deg, var(--brand-violet), var(--brand-blue));
 }
 
+.brand-mark-image {
+  overflow: hidden;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.brand-mark-image img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
 .brand-mark-initials {
   font-family: Manrope, sans-serif;
   font-size: 12px;
@@ -807,6 +820,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .whatsapp-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(280px, .8fr); gap: 18px; align-items: start; }
 .whatsapp-card, .whatsapp-guide { padding: 22px; }
+.whatsapp-campaign-card { grid-column: 1 / -1; display: grid; gap: 16px; }
+.whatsapp-campaign-card .whatsapp-card-heading { margin-bottom: 0; }
+.whatsapp-campaign-card .form-grid { max-width: 700px; }
+.whatsapp-campaign-card .whatsapp-latest { margin-bottom: 0; }
 .whatsapp-card-heading { display: flex; align-items: center; gap: 13px; margin-bottom: 22px; }
 .whatsapp-card-heading h2, .whatsapp-guide h2 { margin: 0; font-size: 17px; letter-spacing: -.3px; }
 .whatsapp-card-heading p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }

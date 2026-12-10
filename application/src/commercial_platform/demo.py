@@ -48,6 +48,9 @@ def upgrade_demo_schema(engine: Engine) -> None:
         "document": "VARCHAR(14)",
         "address": "VARCHAR(500)",
         "postal_code": "VARCHAR(8)",
+        "marketing_opt_in": "BOOLEAN NOT NULL DEFAULT 0",
+        "marketing_opt_in_at": "DATETIME",
+        "marketing_opt_out_at": "DATETIME",
     }
     with engine.begin() as connection:
         for field, column_type in product_fields.items():

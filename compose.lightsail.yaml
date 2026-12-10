@@ -25,6 +25,11 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://lisa_app:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.lightsail}@db:5432/platform
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env.lightsail}
+      MARKETING_ENCRYPTION_KEY: ${MARKETING_ENCRYPTION_KEY:-}
+      WHATSAPP_META_APP_SECRET: ${WHATSAPP_META_APP_SECRET:-}
+      WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-}
+      WHATSAPP_GRAPH_API_VERSION: ${WHATSAPP_GRAPH_API_VERSION:-v23.0}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
     depends_on:
       db:
         condition: service_healthy
@@ -40,6 +45,23 @@ services:
       start_period: 15s
     expose:
       - "8000"
+
+  marketing-worker:
+    build:
+      context: ./application
+    restart: unless-stopped
+    command: ["python", "-m", "commercial_platform.marketing_worker"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://lisa_app:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.lightsail}@db:5432/platform
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env.lightsail}
+      MARKETING_ENCRYPTION_KEY: ${MARKETING_ENCRYPTION_KEY:-}
+      WHATSAPP_META_APP_SECRET: ${WHATSAPP_META_APP_SECRET:-}
+      WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-}
+      WHATSAPP_GRAPH_API_VERSION: ${WHATSAPP_GRAPH_API_VERSION:-v23.0}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+    depends_on:
+      api:
+        condition: service_healthy
 
   web:
     build:

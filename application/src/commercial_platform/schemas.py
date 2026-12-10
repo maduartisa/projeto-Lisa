@@ -320,6 +320,14 @@ class CustomerCreate(BaseModel):
     document: str | None = Field(default=None, max_length=18)
     address: str | None = Field(default=None, max_length=500)
     postal_code: str | None = Field(default=None, max_length=10)
+    marketing_opt_in: bool = False
+
+    @field_validator("phone")
+    @classmethod
+    def normalize_phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
 
     @field_validator("name")
     @classmethod
@@ -328,6 +336,12 @@ class CustomerCreate(BaseModel):
         if not value:
             raise ValueError("O nome não pode ficar vazio.")
         return value
+
+    @model_validator(mode="after")
+    def marketing_opt_in_requires_phone(self):
+        if self.marketing_opt_in and not self.phone:
+            raise ValueError("Informe um telefone para autorizar novidades pelo WhatsApp.")
+        return self
 
     @field_validator("document", mode="before")
     @classmethod
@@ -379,6 +393,67 @@ class CustomerResponse(BaseModel):
     document: str | None
     address: str | None
     postal_code: str | None
+    marketing_opt_in: bool
+    marketing_opt_in_at: datetime | None
+    marketing_opt_out_at: datetime | None
+    created_at: datetime
+
+
+class CustomerMarketingConsent(BaseModel):
+    marketing_opt_in: bool
+
+
+class MarketingSettingsUpsert(BaseModel):
+    meta_phone_number_id: str = Field(min_length=5, max_length=32, pattern=r"^\d+$")
+    meta_access_token: str | None = Field(default=None, min_length=20, max_length=8192)
+    meta_template_name: str = Field(
+        min_length=1, max_length=128, pattern=r"^[a-z0-9_]+$"
+    )
+    meta_template_language: str = Field(default="pt_BR", min_length=2, max_length=16)
+
+    @field_validator("meta_template_name")
+    @classmethod
+    def normalize_template_name(cls, value: str) -> str:
+        return value.strip()
+
+
+class MarketingSettingsResponse(BaseModel):
+    configured: bool
+    active: bool
+    meta_phone_number_id: str | None
+    meta_template_name: str | None
+    meta_template_language: str | None
+    weekday: int
+    send_hour: int
+    next_run_at: datetime | None
+    last_run_at: datetime | None
+    opted_in_customer_count: int
+
+
+class MarketingAutomationActivation(BaseModel):
+    active: bool
+
+
+class MarketingPreviewResponse(BaseModel):
+    product_name: str
+    product_category: str
+    product_price: Decimal
+    eligible_customer_count: int
+    scheduled_for: datetime
+    message_preview: str
+
+
+class MarketingCampaignResponse(BaseModel):
+    id: UUID
+    product_name: str
+    product_category: str
+    product_price: Decimal
+    status: str
+    recipient_count: int
+    sent_count: int
+    failed_count: int
+    scheduled_for: datetime
+    completed_at: datetime | None
     created_at: datetime
 
 
@@ -437,6 +512,7 @@ class PublicOrderCreate(BaseModel):
     customer_name: str = Field(min_length=1, max_length=160)
     phone: str | None = Field(default=None, min_length=1, max_length=32)
     email: EmailStr | None = None
+    marketing_opt_in: bool = False
     fulfillment_method: FulfillmentMethod
     items: list[OrderItemCreate] = Field(min_length=1, max_length=100)
 
@@ -454,6 +530,8 @@ class PublicOrderCreate(BaseModel):
     def require_contact_and_unique_products(self):
         if not self.phone and not self.email:
             raise ValueError("Informe telefone ou e-mail para contato.")
+        if self.marketing_opt_in and not self.phone:
+            raise ValueError("Informe um telefone para autorizar novidades pelo WhatsApp.")
         if self.fulfillment_method == FulfillmentMethod.COUNTER:
             raise ValueError("Escolha retirada ou entrega para o pedido online.")
         product_ids = [item.product_id for item in self.items]
