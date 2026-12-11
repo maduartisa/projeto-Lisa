@@ -78,7 +78,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .brand-mark-image {
   overflow: hidden;
   border-radius: 10px;
-  background: #fff;
+  background: transparent;
 }
 
 .brand-mark-image img {
@@ -103,6 +103,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .brand-name { display: flex; flex-direction: column; gap: 2px; line-height: 1.05; }
+.sidebar-brand .brand-mark { width: 42px; height: 42px; }
 .brand-name small { color: #78817b; font-family: "DM Sans", sans-serif; font-size: 8px; font-weight: 700; letter-spacing: .65px; }
 .brand-dot { color: #8eba93; }
 
@@ -517,7 +518,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .login-art { min-height: 100vh; position: relative; display: flex; overflow: hidden; align-items: center; justify-content: center; padding: 50px; color: #fff; background: #1e4838; }
 .login-art::before { position: absolute; inset: 0; background: radial-gradient(circle at 74% 77%, rgba(201, 188, 145, .15), transparent 34%), radial-gradient(circle at 10% 12%, rgba(160, 192, 154, .11), transparent 31%); content: ""; }
 .login-art-content { width: min(100%, 490px); position: relative; z-index: 2; }
-.brand-mark-light { margin-bottom: 35px; border: 1px solid rgba(255,255,255,.13); background: rgba(255,255,255,.1); }
+.brand-mark-light { width: 128px; height: 128px; margin-bottom: 35px; border: 0; border-radius: 0; background: transparent; }
 .eyebrow-light { color: #c4d9c8; }
 .login-art-content h1 { margin: 15px 0; font-family: Manrope, sans-serif; font-size: clamp(42px, 5vw, 64px); font-weight: 650; line-height: 1.06; letter-spacing: -2.7px; }
 .login-art-copy { max-width: 330px; color: #c4d4c8; font-size: 14px; line-height: 1.7; }
@@ -537,7 +538,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .login-panel { display: flex; align-items: center; justify-content: center; padding: 45px; }
 .login-form-wrap { width: min(100%, 370px); }
 .login-brand { margin-bottom: 51px; color: #25372a; }
-.login-brand .brand-mark { width: 31px; height: 31px; border-radius: 10px; }
+.login-brand .brand-mark { width: 56px; height: 56px; border-radius: 10px; }
 .login-form-wrap > .eyebrow { margin: 0 0 13px; }
 .login-form-wrap > h2 { margin: 0; font-family: Manrope, sans-serif; font-size: 32px; font-weight: 700; line-height: 1.18; letter-spacing: -1.3px; }
 .login-subtitle { margin: 10px 0 26px; color: #838d86; font-size: 12px; }

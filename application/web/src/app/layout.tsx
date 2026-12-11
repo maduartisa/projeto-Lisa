@@ -7,8 +7,8 @@ export const metadata: Metadata = {
   description:
     "Gestão comercial, catálogo, estoque, vendas e atendimento da MJ Comercial e Tecnologia.",
   icons: {
-    icon: "/mj-logo.jpeg",
-    apple: "/mj-logo.jpeg",
+    icon: "/mj-mark.png",
+    apple: "/mj-mark.png",
   },
 };
 

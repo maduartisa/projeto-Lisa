@@ -164,7 +164,7 @@ export function Storefront({ tenantSlug }: { tenantSlug: string }) {
     <main className="storefront">
       <header className="store-header">
         <a className="store-brand" href={`/catalog/${tenantSlug}`}>
-          <span className="brand-mark brand-mark-image"><img alt="MJ Comercial e Tecnologia" src="/mj-logo.jpeg" /></span>
+          <span className="brand-mark brand-mark-image"><img alt="MJ Comercial e Tecnologia" src="/mj-mark.png" /></span>
           <span>{storeName}<small>CATÁLOGO DIGITAL</small></span>
         </a>
         <div className="store-header-right">
@@ -288,7 +288,7 @@ export function Storefront({ tenantSlug }: { tenantSlug: string }) {
       </section>
 
       <footer className="store-footer">
-        <span className="store-footer-brand"><span className="brand-mark brand-mark-image"><img alt="MJ Comercial e Tecnologia" src="/mj-logo.jpeg" /></span>{storeName}</span>
+        <span className="store-footer-brand"><span className="brand-mark brand-mark-image"><img alt="MJ Comercial e Tecnologia" src="/mj-mark.png" /></span>{storeName}</span>
         <span>Preços e disponibilidade sujeitos a confirmação pela equipe da loja.</span>
         <a href="#produtos">Voltar ao catálogo ↑</a>
       </footer>

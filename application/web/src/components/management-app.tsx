@@ -239,7 +239,7 @@ function LoginScreen({
         <div className="login-orbit orbit-two" />
         <div className="login-art-content">
           <div className="brand-mark brand-mark-light brand-mark-image">
-            <img alt="MJ Comercial e Tecnologia" src="/mj-logo.jpeg" />
+            <img alt="MJ Comercial e Tecnologia" src="/mj-mark.png" />
           </div>
           <p className="eyebrow eyebrow-light">GESTÃO COMERCIAL</p>
           <h1>Seu negócio,<br />em boas mãos.</h1>
@@ -258,7 +258,7 @@ function LoginScreen({
       <section className="login-panel">
         <div className="login-form-wrap">
           <div className="brand-lockup login-brand">
-            <span className="brand-mark brand-mark-image"><img alt="MJ Comercial e Tecnologia" src="/mj-logo.jpeg" /></span>
+            <span className="brand-mark brand-mark-image"><img alt="MJ Comercial e Tecnologia" src="/mj-mark.png" /></span>
             <span className="brand-name">MJ<small>COMERCIAL E TECNOLOGIA</small></span>
           </div>
           <p className="eyebrow">{registering ? "NOVO CADASTRO" : "ACESSO DA EQUIPE"}</p>
@@ -372,7 +372,7 @@ function Sidebar({
       {open ? <button className="mobile-sidebar-backdrop" onClick={onClose} aria-label="Fechar menu" /> : null}
       <aside className={`sidebar ${open ? "sidebar-open" : ""}`}>
         <div className="sidebar-brand">
-          <span className="brand-mark brand-mark-image"><img alt="MJ Comercial e Tecnologia" src="/mj-logo.jpeg" /></span>
+          <span className="brand-mark brand-mark-image"><img alt="MJ Comercial e Tecnologia" src="/mj-mark.png" /></span>
           <span className="brand-name">MJ<small>COMERCIAL E TECNOLOGIA</small></span>
         </div>
         <div className="workspace-switcher">
@@ -1742,7 +1742,7 @@ function ManagementAppContent() {
   }
 
   if (!ready || (loading && !session)) {
-    return <div className="app-loading"><span className="brand-mark brand-mark-image"><img alt="MJ Comercial e Tecnologia" src="/mj-logo.jpeg" /></span><div className="loading-indicator" /><span>Preparando seu espaço...</span></div>;
+    return <div className="app-loading"><span className="brand-mark brand-mark-image"><img alt="MJ Comercial e Tecnologia" src="/mj-mark.png" /></span><div className="loading-indicator" /><span>Preparando seu espaço...</span></div>;
   }
   if (!session || !token) return <LoginScreen onLogin={login} />;
 
