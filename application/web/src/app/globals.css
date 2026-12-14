@@ -445,6 +445,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .modal-header h2 { margin: 0; font-family: Manrope, sans-serif; font-size: 17px; letter-spacing: -.4px; }
 .modal-header p { margin: 5px 0 0; color: #8e9790; font-size: 10px; }
 .modal > :not(.modal-header):not(.modal-form) { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.mobile-access-content { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 24px; text-align: center; }
+.mobile-access-qr { max-width: 100%; padding: 10px; border: 1px solid #e8e9e3; border-radius: 14px; background: #fff; }
+.mobile-access-url { max-width: 100%; color: #37684c; font-size: 12px; overflow-wrap: anywhere; }
+.mobile-access-hint, .mobile-access-warning { max-width: 360px; margin: 0; color: #78817b; font-size: 11px; line-height: 1.55; }
+.mobile-access-warning { color: #a76c2b; }
 .modal > .modal-form { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow: hidden; }
 .form-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 20px 22px; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 13px; }

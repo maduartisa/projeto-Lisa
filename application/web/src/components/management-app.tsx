@@ -1,5 +1,6 @@
 "use client";
 
+import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowDown,
   ArrowDownToLine,
@@ -24,6 +25,7 @@ import {
   MessageCircle,
   Package,
   Plus,
+  QrCode,
   ReceiptText,
   RefreshCw,
   Settings2,
@@ -523,6 +525,7 @@ function Overview({
   onRefresh: () => void;
   loading: boolean;
 }) {
+  const [mobileAccess, setMobileAccess] = useState<{ url: string; isLocal: boolean } | null>(null);
   const activeProducts = data.products.filter((product) => product.is_active);
   const outOfStock = activeProducts.filter((product) => Number(product.stock_quantity) <= 0);
   const pendingOrders = data.orders.filter((order) =>
@@ -569,6 +572,18 @@ function Overview({
             ) : null}
             <Button onClick={() => onNavigate(permissions.products ? "products" : "customers")} variant="secondary">
               Ver operação <ArrowUpRight size={16} />
+            </Button>
+            <Button
+              onClick={() => {
+                const hostname = window.location.hostname;
+                setMobileAccess({
+                  url: window.location.origin,
+                  isLocal: hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1",
+                });
+              }}
+              variant="secondary"
+            >
+              <QrCode size={16} /> Acesso pelo celular
             </Button>
           </div>
         </div>
@@ -736,6 +751,31 @@ function Overview({
         <span>Visualização vinculada a <strong>{session.tenant.display_name}</strong></span>
         <span>Os valores representam pedidos, não pagamentos recebidos.</span>
       </footer>
+      {mobileAccess ? (
+        <Modal
+          description="Leia o código com a câmera do celular para abrir a tela de login."
+          onClose={() => setMobileAccess(null)}
+          title="Acesso pelo celular"
+        >
+          <div className="mobile-access-content">
+            <QRCodeSVG
+              aria-label="QR code para acessar o sistema"
+              className="mobile-access-qr"
+              level="M"
+              size={220}
+              value={mobileAccess.url}
+            />
+            <a className="mobile-access-url" href={mobileAccess.url}>{mobileAccess.url}</a>
+            {mobileAccess.isLocal ? (
+              <p className="mobile-access-warning">
+                Este endereço é local deste computador e não abrirá no celular. Acesse o sistema por um endereço IP acessível ou domínio e gere o QR novamente.
+              </p>
+            ) : (
+              <p className="mobile-access-hint">O QR contém somente o endereço do sistema. Entre com sua conta no celular.</p>
+            )}
+          </div>
+        </Modal>
+      ) : null}
     </div>
   );
 }
