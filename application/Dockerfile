@@ -12,7 +12,8 @@ RUN python -m pip install --no-cache-dir .
 COPY alembic.ini ./
 COPY migrations ./migrations
 
-RUN groupadd --system --gid 10001 app \
+RUN chmod -R a+rX /app/src /app/migrations /app/alembic.ini \
+    && groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app app
 USER app
 
