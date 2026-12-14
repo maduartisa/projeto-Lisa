@@ -18,9 +18,27 @@ O Compose usa a porta 8080 do host para evitar conflito com serviços que já po
 - O Compose inclui o gerador e worker de campanhas semanais, mas este perfil HTTP não pode ativá-los: a Meta exige webhook HTTPS público e template promocional aprovado.
 - Este guia prepara a implantação; não cria nem atualiza recursos na conta AWS.
 
+## Instância atual
+
+Conforme a captura do console Lightsail enviada em 14/12/2026, a instância existente tem esta configuração:
+
+| Propriedade | Valor |
+| --- | --- |
+| Nome | `MariaVM` |
+| Sistema operacional | Ubuntu |
+| Região e zona | Ohio (`us-east-2`, zona A) |
+| Plano | 1 GB RAM, 2 vCPUs, 40 GB SSD |
+| Rede | Dual-stack; IPv4 estático associado |
+| Estado da instância | Em execução |
+| Verificações de status AWS | Aprovadas |
+
+O plano atual tem 1 GB de RAM e pode ficar abaixo do necessário para compilar e manter todos os containers estáveis; acompanhe o uso de memória e considere aumentar o plano se houver reinicializações ou falta de memória. As verificações aprovadas indicam o estado da instância na AWS, não confirmam que a aplicação Lisa esteja implantada ou saudável.
+
+Consulte o IPv4 estático atual diretamente no console Lightsail ao acessar `http://IP_PUBLICO:8080`. Não registre endereços públicos ou privados da instância neste repositório, especialmente se ele for público. O IPv4 privado só é válido na rede da AWS.
+
 ## Preparar a instância
 
-Crie uma instância Ubuntu no Lightsail, associe o IPv4 estático e configure as regras de firewall descritas acima. Conecte-se por SSH usando a chave privada no seu próprio computador. Não copie nem envie a chave, senhas ou tokens pelo chat.
+Para uma instância nova, crie uma máquina Ubuntu no Lightsail e associe um IPv4 estático. Na `MariaVM` existente, não crie outra instância nem altere o endereço; confirme as regras de firewall descritas acima. Conecte-se por SSH usando a chave privada no seu próprio computador. Não copie nem envie a chave, senhas ou tokens pelo chat.
 
 Na instância, instale Docker Compose e Git:
 
