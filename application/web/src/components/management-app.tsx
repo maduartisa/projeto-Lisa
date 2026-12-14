@@ -73,6 +73,7 @@ import { WhatsAppModule } from "@/components/whatsapp-module";
 
 type View = "overview" | "pos" | "orders" | "products" | "inventory" | "customers" | "whatsapp" | OperationsView;
 type DataSet = { products: Product[]; customers: Customer[]; orders: Order[] };
+type MobileAccess = { url: string; isLocal: boolean };
 type ProductDraft = {
   sku: string;
   barcode: string;
@@ -157,6 +158,14 @@ function currencyAmount(value: string) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function currentMobileAccess(): MobileAccess {
+  const hostname = window.location.hostname;
+  return {
+    url: window.location.origin,
+    isLocal: hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1",
+  };
+}
+
 function managementPermissions(role: Role) {
   return {
     products: ["company_admin", "counter_operator", "inventory_manager"].includes(role),
@@ -174,6 +183,7 @@ function LoginScreen({
   onLogin: (token: string, context: Session) => void;
 }) {
   const toast = useToast();
+  const [mobileAccess, setMobileAccess] = useState<MobileAccess | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [tenantSlug, setTenantSlug] = useState("");
@@ -183,6 +193,10 @@ function LoginScreen({
   const [registering, setRegistering] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setMobileAccess(currentMobileAccess());
+  }, []);
 
   async function completeLogin(token: string) {
     const context = await api<Omit<Session, "access_token">>(
@@ -348,6 +362,24 @@ function LoginScreen({
           ) : null}
           <p className="login-legal">Acesso protegido • Seus dados pertencem à sua empresa</p>
         </div>
+        {mobileAccess ? (
+          <aside aria-label="Acesso pelo celular" className="login-mobile-access">
+            <strong>Entre pelo celular</strong>
+            <QRCodeSVG
+              aria-label="QR code para abrir o login do sistema"
+              className="login-mobile-access-qr"
+              level="M"
+              size={132}
+              value={mobileAccess.url}
+            />
+            <span>Leia o código com a câmera do celular.</span>
+            {mobileAccess.isLocal ? (
+              <span className="login-mobile-access-warning">
+                Este endereço local não funciona em outro aparelho.
+              </span>
+            ) : null}
+          </aside>
+        ) : null}
       </section>
     </main>
   );
@@ -525,7 +557,7 @@ function Overview({
   onRefresh: () => void;
   loading: boolean;
 }) {
-  const [mobileAccess, setMobileAccess] = useState<{ url: string; isLocal: boolean } | null>(null);
+  const [mobileAccess, setMobileAccess] = useState<MobileAccess | null>(null);
   const activeProducts = data.products.filter((product) => product.is_active);
   const outOfStock = activeProducts.filter((product) => Number(product.stock_quantity) <= 0);
   const pendingOrders = data.orders.filter((order) =>
@@ -574,13 +606,7 @@ function Overview({
               Ver operação <ArrowUpRight size={16} />
             </Button>
             <Button
-              onClick={() => {
-                const hostname = window.location.hostname;
-                setMobileAccess({
-                  url: window.location.origin,
-                  isLocal: hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1",
-                });
-              }}
+              onClick={() => setMobileAccess(currentMobileAccess())}
               variant="secondary"
             >
               <QrCode size={16} /> Acesso pelo celular

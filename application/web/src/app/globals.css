@@ -540,8 +540,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .plant-b::before { top: 28px; left: -45px; transform: rotate(-43deg); }
 .plant-b::after { top: 84px; left: 0; transform: rotate(22deg); }
 .login-art-stamp { position: absolute; z-index: 2; right: 35px; bottom: 31px; display: flex; align-items: center; gap: 7px; color: rgba(236, 241, 220, .72); font-size: 10px; }
-.login-panel { display: flex; align-items: center; justify-content: center; padding: 45px; }
+.login-panel { display: grid; grid-template-columns: minmax(0, 370px) 148px; align-items: center; justify-content: center; gap: 28px; padding: 45px; }
 .login-form-wrap { width: min(100%, 370px); }
+.login-mobile-access { display: flex; flex-direction: column; align-items: center; gap: 11px; max-width: 148px; padding: 14px 10px; border: 1px solid #e9ece6; border-radius: 14px; background: #fbfcfa; text-align: center; }
+.login-mobile-access strong { font-size: 12px; }
+.login-mobile-access span { color: #78817b; font-size: 10px; line-height: 1.45; }
+.login-mobile-access-qr { max-width: 100%; padding: 7px; border: 1px solid #e8e9e3; border-radius: 11px; background: #fff; }
+.login-mobile-access .login-mobile-access-warning { color: #a76c2b; }
 .login-brand { margin-bottom: 51px; color: #25372a; }
 .login-brand .brand-mark { width: 56px; height: 56px; border-radius: 10px; }
 .login-form-wrap > .eyebrow { margin: 0 0 13px; }
@@ -557,6 +562,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .login-mode-toggle { display: block; margin: 18px auto 0; padding: 0; border: 0; background: none; color: #467452; cursor: pointer; font: inherit; font-size: 11px; font-weight: 650; text-align: center; }
 .login-mode-toggle:hover { color: #294d34; text-decoration: underline; }
 .login-legal { margin: 51px 0 0; padding-top: 14px; border-top: 1px solid #eff0ec; color: #a0a7a1; font-size: 9px; }
+
+@media (max-width: 1199px) {
+  .login-panel { display: flex; }
+  .login-mobile-access { display: none; }
+}
 
 @media (max-width: 860px) {
   .login-page { grid-template-columns: 1fr; }

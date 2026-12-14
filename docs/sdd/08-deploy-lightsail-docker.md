@@ -99,7 +99,7 @@ curl --fail --show-error http://127.0.0.1:8080/health/ready
 ```
 
 No navegador, acesse `http://IP_PUBLICO:8080`, substituindo `IP_PUBLICO` pelo IPv4 estático da instância. Use dados fictícios até que HTTPS, backups, restauração e controles operacionais tenham sido configurados e verificados.
-Depois de entrar no painel, use **Acesso pelo celular** na Visão geral para exibir um QR code da tela de login. Gere-o a partir do endereço público acessível pelo telefone; um endereço `localhost` só funciona no próprio computador.
+A tela inicial de login exibe um QR code para abrir esse mesmo endereço no celular; ele também pode ser reaberto em **Acesso pelo celular** na Visão geral após entrar no painel. Gere o QR a partir de um endereço acessível pelo telefone; `localhost` só funciona no próprio computador.
 
 ## Operação
 
