@@ -109,23 +109,51 @@ sudo docker compose --env-file .env.lightsail -f compose.lightsail.yaml ps
 sudo docker compose --env-file .env.lightsail -f compose.lightsail.yaml logs --tail=100 api web caddy db marketing-worker
 ```
 
-Antes de atualizar, faça backup do banco. Se os arquivos Compose ou Caddyfile tiverem alterações locais, não force o `git pull`; preserve essas alterações e alinhe-as aos arquivos versionados sem substituir `.env.lightsail`.
+### Deploy automático a partir de `main`
+
+O timer da instância pode verificar `origin/main` a cada dois minutos, sem abrir a porta SSH para GitHub Actions e sem guardar uma chave privada no GitHub. Em commits que alteram a aplicação, o script salva um dump local antes de atualizar, mescla somente fast-forward, valida o Compose, compila os serviços em sequência, inicia-os e verifica API, interface e worker. Commits apenas de documentação sincronizam o checkout sem reconstruir os containers.
+
+Depois de atualizar o checkout para incluir os arquivos do timer, instale e habilite o serviço uma única vez:
 
 ```bash
 cd /opt/lisa/app-lightsail
-git pull --ff-only
-sudo docker compose --env-file .env.lightsail -f compose.lightsail.yaml up --build -d
+sudo install -m 0644 deploy/lightsail/lisa-auto-deploy.service /etc/systemd/system/lisa-auto-deploy.service
+sudo install -m 0644 deploy/lightsail/lisa-auto-deploy.timer /etc/systemd/system/lisa-auto-deploy.timer
+sudo install -d -o root -g root -m 0700 /var/lib/lisa-auto-deploy /var/backups/lisa
+git rev-parse HEAD | sudo tee /var/lib/lisa-auto-deploy/last-successful-commit >/dev/null
+sudo chmod 600 /var/lib/lisa-auto-deploy/last-successful-commit
+sudo systemctl daemon-reload
+sudo systemctl enable --now lisa-auto-deploy.timer
+sudo systemctl start lisa-auto-deploy.service
 ```
 
-Faça um backup PostgreSQL e copie-o para armazenamento fora da instância:
+Confira o timer e o histórico de execução:
 
 ```bash
+sudo systemctl list-timers lisa-auto-deploy.timer --no-pager
+sudo journalctl -u lisa-auto-deploy.service -n 100 --no-pager
+```
+
+O script guarda os sete dumps pré-deploy mais recentes em `/var/backups/lisa` e remove os mais antigos. Eles estão no mesmo disco da instância e não protegem contra perda da máquina; copie backups importantes para armazenamento externo e teste a restauração. Se um deploy falhar, o commit fica marcado para não repetir a cada dois minutos. Corrija a causa e tente novamente com:
+
+```bash
+sudo rm -f /var/lib/lisa-auto-deploy/failed-commit
+sudo systemctl start lisa-auto-deploy.service
+```
+
+O timer executa código versionado em `main` com permissões de root para construir e atualizar containers. Restrinja quem pode enviar alterações para `main`. Monitore espaço em disco, memória, logs, custos e a validade dos backups.
+
+Sem o timer instalado, atualize manualmente: faça backup do PostgreSQL, execute `git pull --ff-only` e siga a seção **Validar e iniciar**. Não force o pull se houver alterações locais em Compose/Caddyfile; preserve e reconcilie-as sem substituir `.env.lightsail`.
+
+```bash
+cd /opt/lisa/app-lightsail
 umask 077
 sudo docker compose --env-file .env.lightsail -f compose.lightsail.yaml exec -T db \
   pg_dump -U lisa_app -d platform -Fc > "$HOME/lisa-$(date +%F-%H%M%S).dump"
+git pull --ff-only origin main
+sudo docker compose --env-file .env.lightsail -f compose.lightsail.yaml config --quiet
+sudo docker compose --env-file .env.lightsail -f compose.lightsail.yaml up --build -d
 ```
-
-Monitore espaço em disco, memória, logs, custos e a validade dos backups. Teste periodicamente a restauração em uma instância separada antes de confiar em dados reais.
 
 ## Campanhas semanais pelo WhatsApp
 

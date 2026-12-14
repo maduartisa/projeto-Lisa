@@ -1,0 +1,12 @@
+[Unit]
+Description=Poll origin/main for Lisa updates
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+AccuracySec=15s
+Persistent=true
+Unit=lisa-auto-deploy.service
+
+[Install]
+WantedBy=timers.target

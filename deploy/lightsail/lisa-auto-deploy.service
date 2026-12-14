@@ -1,0 +1,11 @@
+[Unit]
+Description=Check and deploy Lisa updates from origin/main
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/bin/bash /opt/lisa/app-lightsail/deploy/lightsail/auto-deploy.sh
+TimeoutStartSec=45min
