@@ -10,7 +10,6 @@ import {
   ArrowUpToLine,
   Banknote,
   Box,
-  Bot,
   Check,
   ChevronDown,
   ChevronRight,
@@ -42,6 +41,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -187,53 +187,119 @@ function managementPermissions(role: Role) {
 }
 
 function generateLocalAgentReply(message: string, data: DataSet) {
-  const normalized = message.toLowerCase();
-  const lowStock = data.products.filter((product) => Number(product.stock_quantity) <= 5 && product.is_active);
+  const normalized = message.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const asksHowTo = /\b(como|onde|passo a passo|ensina|explique|explica|tutorial|usar)\b/.test(normalized);
+  const activeProducts = data.products.filter((product) => product.is_active);
+  const outOfStock = activeProducts.filter((product) => Number(product.stock_quantity) <= 0);
+  const lowStock = activeProducts.filter((product) => Number(product.stock_quantity) > 0 && Number(product.stock_quantity) <= 5);
+  const attentionStock = activeProducts.filter((product) => Number(product.stock_quantity) <= 5);
   const pendingOrders = data.orders.filter((order) =>
     ["quote", "pending", "separating", "ready_for_pickup", "in_transit"].includes(order.status),
   );
   const completedOrders = data.orders.filter((order) => order.status === "completed");
+  const cancelledOrders = data.orders.filter((order) => order.status === "cancelled");
+  const completedValue = completedOrders.reduce((sum, order) => sum + Number(order.total), 0);
   const paymentCounts = data.orders.reduce<Record<string, number>>((counts, order) => {
     if (order.payment_method) counts[order.payment_method] = (counts[order.payment_method] || 0) + 1;
     return counts;
   }, {});
 
-  if (/estoque|produto|saldo|baixo/.test(normalized)) {
-    if (!lowStock.length) return "Nenhum produto ativo está com estoque igual ou abaixo de 5 unidades no momento.";
-    const names = lowStock.slice(0, 5).map((product) =>
+  if (!asksHowTo && /zerad|esgotad|sem estoque|acabou/.test(normalized)) {
+    if (!outOfStock.length) return "Nenhum produto ativo está sem estoque.";
+    const names = outOfStock.slice(0, 5).map((product) => product.name);
+    return `Produtos sem estoque: ${names.join(", ")}.${outOfStock.length > 5 ? ` Há mais ${outOfStock.length - 5}.` : ""} Considere bloquear novas vendas desses itens ou registrar uma compra.`;
+  }
+  if (!asksHowTo && /estoque|produto|saldo|baixo|reposic/.test(normalized)) {
+    if (!attentionStock.length) return "Nenhum produto ativo está com estoque igual ou abaixo de 5 unidades.";
+    const names = attentionStock.slice(0, 5).map((product) =>
       `${product.name} (${Number(product.stock_quantity).toLocaleString("pt-BR")} un.)`,
     );
-    return `Produtos que merecem atenção no estoque: ${names.join(", ")}.${lowStock.length > 5 ? ` Há mais ${lowStock.length - 5} produto(s).` : ""}`;
+    const detail = outOfStock.length ? ` Há ${outOfStock.length} sem estoque e ${lowStock.length} com saldo baixo.` : "";
+    return `Produtos que merecem atenção: ${names.join(", ")}.${attentionStock.length > 5 ? ` Há mais ${attentionStock.length - 5} produto(s).` : ""}${detail}`;
   }
-  if (/pedido|venda|pendente|atrasad/.test(normalized)) {
+  if (!asksHowTo && /pedido|venda|pendente|atrasad/.test(normalized)) {
     return pendingOrders.length
-      ? `Há ${pendingOrders.length} pedido(s) ainda em andamento e ${completedOrders.length} pedido(s) concluído(s). Priorize os pedidos pendentes de separação ou pronto para retirada.`
-      : `Não há pedidos em andamento no momento. Existem ${completedOrders.length} pedido(s) concluído(s) nesta carga de dados.`;
+      ? `Há ${pendingOrders.length} pedido(s) em andamento, ${completedOrders.length} concluído(s) e ${cancelledOrders.length} cancelado(s). Priorize orçamentos confirmados, pedidos em separação e itens prontos para retirada ou entrega.`
+      : `Não há pedidos em andamento. Existem ${completedOrders.length} pedido(s) concluído(s) e ${cancelledOrders.length} cancelado(s).`;
   }
-  if (/pagamento|pix|cartao|cartão|dinheiro/.test(normalized)) {
+  if (!asksHowTo && /pagamento|pix|cartao|cartão|dinheiro/.test(normalized)) {
     const pix = paymentCounts.pix || 0;
     const card = paymentCounts.card || 0;
     const cash = paymentCounts.cash || 0;
-    return `No sistema, as formas disponíveis são Pix, cartão e dinheiro. Nesta carga de dados: Pix ${pix}, cartão ${card} e dinheiro ${cash}.`;
+    const marked = pix + card + cash;
+    return `As formas disponíveis são Pix, cartão e dinheiro. Nesta carga: Pix ${pix}, cartão ${card} e dinheiro ${cash} pedido(s). ${marked ? "A forma salva é informativa; a cobrança continua sendo confirmada fora do sistema." : "Nenhum pedido desta carga registrou a forma de pagamento."}`;
   }
-  if (/cliente|marketing|whats|consent/.test(normalized)) {
+  if (!asksHowTo && /cliente|marketing|whats|consent/.test(normalized)) {
     const optedIn = data.customers.filter((customer) => customer.marketing_opt_in).length;
-    return `Há ${data.customers.length} cliente(s) cadastrado(s), dos quais ${optedIn} autorizaram novidades pelo WhatsApp. Use o módulo WhatsApp para consultar campanhas e consentimentos.`;
+    const revoked = data.customers.length - optedIn;
+    return `Há ${data.customers.length} cliente(s) cadastrado(s): ${optedIn} autorizaram novidades pelo WhatsApp e ${revoked} não estão autorizados. Confira o consentimento antes de campanhas ou contatos comerciais.`;
   }
-  if (/resumo|geral|negocio|negócio|como/.test(normalized)) {
-    return `Resumo rápido: ${data.products.length} produtos cadastrados, ${data.customers.length} clientes, ${pendingOrders.length} pedidos em andamento e ${completedOrders.length} pedidos concluídos. Posso ajudar com estoque, pedidos, clientes ou formas de pagamento.`;
+  if (!asksHowTo && /fatur|receita|valor.*conclu|total.*vend/.test(normalized)) {
+    return completedOrders.length
+      ? `O valor registrado nos ${completedOrders.length} pedido(s) concluído(s) é ${formatCurrency(completedValue)}. Use este indicador como referência operacional; ainda não há conciliação financeira no sistema.`
+      : "Ainda não há pedidos concluídos nesta carga de dados, portanto o faturamento registrado é R$ 0,00.";
   }
-  return "Posso consultar os dados já carregados nesta sessão. Experimente perguntar sobre estoque baixo, pedidos pendentes, clientes autorizados no WhatsApp ou formas de pagamento.";
+  if (!asksHowTo && /resumo|geral|negocio|negócio/.test(normalized)) {
+    return `Resumo da operação: ${activeProducts.length} produto(s) ativo(s), ${attentionStock.length} precisando de atenção no estoque, ${data.customers.length} cliente(s), ${pendingOrders.length} pedido(s) em andamento e ${completedOrders.length} concluído(s). O total concluído é ${formatCurrency(completedValue)}. Posso detalhar estoque, pedidos, clientes, pagamentos ou vendas concluídas.`;
+  }
+  if (/como.*(cadastrar|adicionar|criar).*produto|novo produto|cadastro.*produto|add.*produto/.test(normalized)) {
+    return "Para cadastrar um produto, abra **Produtos** no menu lateral e clique em **Novo produto**. Informe SKU, código de barras, nome, categoria, preço, custo, estoque inicial e os atributos necessários, como tamanho e cor. Revise o produto antes de ativá-lo no catálogo.";
+  }
+  if (/como.*(cadastrar|adicionar|criar).*cliente|novo cliente|cadastro.*cliente|add.*cliente/.test(normalized)) {
+    return "Abra **Clientes** e clique em **Novo cliente**. Preencha nome e dados de contato, como telefone e e-mail. Solicite consentimento de marketing somente quando houver autorização explícita; o cliente pode cancelar pelo sistema ou respondendo SAIR no WhatsApp.";
+  }
+  if (/como.*(fazer|registrar|criar).*compra|comprar|fornecedor|nota fiscal|nfe|xml/.test(normalized)) {
+    return "Para registrar uma compra, vá em **Compras** e escolha o fornecedor e os itens recebidos. Também é possível importar uma NF-e XML em **Compras**: o sistema associa produtos pelo código de barras ou SKU e cria a entrada de estoque e a conta a pagar correspondente.";
+  }
+  if (/ajustar.*estoque|moviment.*estoque|entrada.*estoque|saida.*estoque|saída.*estoque/.test(normalized)) {
+    return "Abra **Estoque** e selecione o produto que deseja ajustar. Use a movimentação para registrar entradas, saídas ou correções. A conclusão de pedidos e o recebimento de compras atualizam o estoque automaticamente.";
+  }
+  if (/como.*(ver|consultar|encontrar).*estoque|como.*estoque.*(baixo|esgotad)|onde.*estoque/.test(normalized)) {
+    return "Abra **Estoque** para consultar os saldos e movimentações. A **Visão geral** também destaca itens esgotados. Para corrigir uma quantidade, selecione o produto e registre uma movimentação.";
+  }
+  if (/como.*(registrar|fazer|criar|concluir).*vend|pdv|balcao|balcão|ponto de venda|caixa/.test(normalized)) {
+    return "Em **PDV / Vendas**, selecione os produtos e informe as quantidades para montar a venda de balcão. Escolha Pix, cartão ou dinheiro e confirme o pedido. Essa opção registra a forma de pagamento, mas não realiza cobrança eletrônica.";
+  }
+  if (/como.*(criar|registrar|fazer|concluir|acompanhar|ver|consultar).*pedido|pedido.*andamento|status.*pedido/.test(normalized)) {
+    return "Abra **Pedidos** para criar uma cotação ou acompanhar pedidos existentes. Confirme o orçamento, inicie a separação e avance pelo status correspondente: pronto para retirada, saiu para entrega ou concluído no balcão. Cancele apenas quando o pedido não puder prosseguir.";
+  }
+  if (/funcionario|funcionária|funcionários|equipe|permiss|acesso/.test(normalized)) {
+    return "Em **Funcionários**, administradoras podem cadastrar membros da equipe e definir funções como administradora, operador de vendas, estoque ou suporte humano. Revise as permissões antes de conceder o acesso.";
+  }
+  if (/financeiro|conta.*pagar|conta.*receber|baixar.*conta|pagamento.*conta/.test(normalized)) {
+    return "Abra **Financeiro** para consultar contas a pagar e receber. Ao receber o pagamento ou efetuar uma despesa, use a ação de baixa na conta correspondente. O módulo é administrativo e não substitui conciliação bancária ou controle contábil.";
+  }
+  if (/whatsapp|campanha|marketing|consentimento|novidades/.test(normalized)) {
+    return "Em **WhatsApp**, consulte os clientes autorizados, prepare recomendações e revise as campanhas. Cadastre somente contatos com consentimento explícito. Campanhas devem usar a conta da empresa, template aprovado pela Meta e aprovação da administradora.";
+  }
+  if (/catalogo|catálogo|loja|cliente.*comprar|pedido.*online/.test(normalized)) {
+    return "O catálogo público mostra os produtos ativos da empresa. O cliente pode solicitar um pedido informando nome e contato, além da modalidade retirada ou entrega. Nenhum pagamento é processado no catálogo; a equipe da Lisa confirma o pedido pelo painel.";
+  }
+  if (/auditoria|log|historico|histórico|acesso/.test(normalized)) {
+    return "Em **Auditoria**, a administradora consulta atividades da empresa, como acessos e operações realizadas. Senhas e tokens não são registrados.";
+  }
+  if (/primeiro|comec|começ|iniciar|passo|usar.*sistema|navegar|menu/.test(normalized)) {
+    return "Comece pela **Visão geral** para conferir indicadores. Em seguida cadastre produtos em **Produtos**, clientes em **Clientes** e use **PDV / Vendas** para vendas de balcão ou **Pedidos** para cotações e entregas. Use **Estoque**, **Compras** e **Financeiro** para controlar entradas e contas. O menu **WhatsApp** cuida de campanhas e consentimentos.";
+  }
+  if (/ajuda|oque|o que|funcao|função|comandos/.test(normalized)) {
+    return "Posso explicar como usar cada parte do sistema e analisar dados da empresa: cadastrar produtos ou clientes, registrar compras, ajustar estoque, fazer vendas no PDV, acompanhar pedidos, gerenciar equipe, controlar financeiro, usar o catálogo ou configurar campanhas no WhatsApp.";
+  }
+  return "Não encontrei uma pergunta compatível com os dados disponíveis. Pergunte sobre resumo da operação, estoque baixo, produtos esgotados, pedidos pendentes, clientes do WhatsApp, formas de pagamento ou faturamento.";
 }
 
-function PreferencesAgent({ data }: { data: DataSet }) {
+function PreferencesAgent({ data, onRefresh, refreshing }: { data: DataSet; onRefresh: () => void; refreshing: boolean }) {
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
-      text: "Olá! Sou o agente local da Lisa. Posso resumir sua operação e orientar sobre estoque, pedidos, clientes e pagamentos.",
+      text: "Olá! Sou o assistente da Lisa. Conheço os principais módulos da aplicação e posso explicar como cadastrar produtos e clientes, registrar compras, ajustar estoque, realizar vendas, acompanhar pedidos, usar o financeiro e configurar campanhas.",
     },
   ]);
+  const messagesRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (messagesRef.current) messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
+  }, [messages]);
 
   function send(text: string) {
     const question = text.trim();
@@ -252,27 +318,38 @@ function PreferencesAgent({ data }: { data: DataSet }) {
   }
 
   const suggestions = [
-    "Faça um resumo do negócio",
+    "Como devo começar a usar o sistema?",
+    "Como cadastrar um produto?",
+    "Como registrar uma venda no PDV?",
     "Quais produtos estão com estoque baixo?",
     "Me mostre os pedidos pendentes",
-    "Quais formas de pagamento existem?",
+    "Como funciona o WhatsApp?",
   ];
 
   return (
     <div className="page-content preferences-page">
       <section className="preferences-heading">
-        <div className="preferences-agent-icon"><Bot size={24} /></div>
+        <div className="preferences-agent-icon"><img alt="Assistente Lisa" src="/lisa-ai-avatar.svg" /></div>
         <div>
-          <p className="eyebrow">AGENTE LOCAL DE IA</p>
+          <p className="eyebrow">AGENTE LOCAL DE IA · ONLINE</p>
           <h2>Assistente da Lisa</h2>
-          <p>Interaja com os dados carregados da sua empresa. Esta versão responde localmente e não envia informações a serviços externos.</p>
+          <p>Conhece os módulos do sistema e analisa os dados atuais da empresa sem enviar informações a serviços externos.</p>
+        </div>
+        <div className="ai-chat-actions">
+          <button className="ai-chat-action" disabled={refreshing} onClick={onRefresh} type="button">
+            <RefreshCw className={refreshing ? "spin" : ""} size={15} />
+            {refreshing ? "Atualizando" : "Atualizar dados"}
+          </button>
+          <button className="ai-chat-action" disabled={messages.length === 1} onClick={() => setMessages([messages[0]])} type="button">
+            Limpar conversa
+          </button>
         </div>
       </section>
       <section className="ai-chat-card">
-        <div className="ai-chat-messages" aria-live="polite">
+        <div className="ai-chat-messages" aria-live="polite" ref={messagesRef}>
           {messages.map((item, index) => (
             <div className={`ai-chat-message ai-chat-message-${item.role}`} key={`${item.role}-${index}`}>
-              {item.role === "assistant" ? <span className="ai-chat-avatar"><Bot size={16} /></span> : null}
+              {item.role === "assistant" ? <span className="ai-chat-avatar"><img alt="" src="/lisa-ai-avatar.svg" /></span> : null}
               <p>{item.text}</p>
             </div>
           ))}
@@ -1995,7 +2072,13 @@ function ManagementAppContent() {
           subtitle={pageInfo[view].subtitle}
           title={pageInfo[view].title}
         />
-        {view === "preferences" ? <PreferencesAgent data={data} /> : null}
+        {view === "preferences" ? (
+          <PreferencesAgent
+            data={data}
+            onRefresh={() => void refreshCurrent()}
+            refreshing={loading}
+          />
+        ) : null}
         {view === "overview" ? (
           <Overview
             data={data}

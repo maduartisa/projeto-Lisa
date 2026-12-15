@@ -253,6 +253,25 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .preferences-heading h2 { margin: 3px 0 5px; font-family: Manrope, sans-serif; font-size: 18px; }
 .preferences-heading p:last-child { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.55; }
+.preferences-heading > div:nth-child(2) { min-width: 0; flex: 1; }
+.ai-chat-actions { display: flex; align-items: center; gap: 8px; }
+.ai-chat-action {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid #e2e6df;
+  border-radius: 9px;
+  padding: 8px 10px;
+  color: #667169;
+  background: #fff;
+  cursor: pointer;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.ai-chat-action:hover:not(:disabled) { border-color: #cbcde9; color: #5049bb; background: #f7f7ff; }
+.ai-chat-action:disabled { cursor: not-allowed; opacity: .45; }
 .preferences-agent-icon {
   width: 44px;
   height: 44px;
@@ -263,6 +282,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   color: #fff;
   background: linear-gradient(135deg, var(--brand-violet), var(--brand-blue));
   box-shadow: 0 8px 18px rgba(101, 88, 232, .18);
+}
+.preferences-agent-icon img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+  object-fit: cover;
 }
 .ai-chat-card {
   min-height: 520px;
@@ -298,6 +324,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   border-radius: 9px;
   color: #fff;
   background: var(--brand-violet);
+}
+.ai-chat-avatar img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+  object-fit: cover;
 }
 .ai-chat-suggestions { display: flex; flex-wrap: wrap; gap: 7px; padding: 12px 20px 8px; }
 .ai-chat-suggestions button {
@@ -808,6 +841,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 @media (max-width: 600px) {
+  .preferences-heading { align-items: flex-start; flex-wrap: wrap; }
+  .preferences-heading > div:nth-child(2) { flex-basis: calc(100% - 58px); }
+  .ai-chat-actions { width: 100%; }
+  .ai-chat-action { flex: 1; }
+  .ai-chat-card { min-height: 480px; }
+  .ai-chat-messages { min-height: 300px; max-height: 360px; }
+  .ai-chat-message p { max-width: 82%; }
   .topbar { height: 62px; padding: 0 15px; }
   .topbar-subtitle { display: none; }
   .breadcrumb { gap: 6px; font-size: 10px; }
