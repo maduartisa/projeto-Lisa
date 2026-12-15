@@ -18,6 +18,7 @@ from commercial_platform.models import (
     FulfillmentMethod,
     InventoryMovementType,
     MembershipRole,
+    PaymentMethod,
     OrderSource,
     OrderStatus,
     TenantStatus,
@@ -498,6 +499,7 @@ class OrderCreate(BaseModel):
     customer_id: UUID
     source: OrderSource
     fulfillment_method: FulfillmentMethod
+    payment_method: PaymentMethod | None = None
     items: list[OrderItemCreate] = Field(min_length=1, max_length=100)
 
     @model_validator(mode="after")
@@ -568,6 +570,7 @@ class OrderResponse(BaseModel):
     status: OrderStatus
     source: OrderSource
     fulfillment_method: FulfillmentMethod
+    payment_method: PaymentMethod | None
     total: Decimal
     created_at: datetime
     items: list[OrderItemResponse]

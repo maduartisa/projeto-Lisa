@@ -1285,6 +1285,7 @@ def create_app(settings: Settings, session_factory: sessionmaker[Session]) -> Fa
             status=OrderStatus.QUOTE,
             source=payload.source,
             fulfillment_method=payload.fulfillment_method,
+            payment_method=payload.payment_method,
             total=total,
             items=order_items,
         )

@@ -57,6 +57,12 @@ class FulfillmentMethod(StrEnum):
     DELIVERY = "delivery"
 
 
+class PaymentMethod(StrEnum):
+    PIX = "pix"
+    CARD = "card"
+    CASH = "cash"
+
+
 class InventoryMovementType(StrEnum):
     INITIAL = "initial"
     ADJUSTMENT = "adjustment"
@@ -313,6 +319,10 @@ class Order(Base):
             "fulfillment_method IN ('counter', 'pickup', 'delivery')",
             name="ck_orders_fulfillment_method",
         ),
+        CheckConstraint(
+            "payment_method IS NULL OR payment_method IN ('pix', 'card', 'cash')",
+            name="ck_orders_payment_method",
+        ),
         CheckConstraint("total >= 0", name="ck_orders_total_nonnegative"),
         ForeignKeyConstraint(
             ["tenant_id", "customer_id"],
@@ -332,6 +342,7 @@ class Order(Base):
     status: Mapped[str] = mapped_column(String(24), nullable=False, default=OrderStatus.QUOTE)
     source: Mapped[str] = mapped_column(String(16), nullable=False)
     fulfillment_method: Mapped[str] = mapped_column(String(16), nullable=False)
+    payment_method: Mapped[str | None] = mapped_column(String(16))
     total: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     items: Mapped[list["OrderItem"]] = relationship(

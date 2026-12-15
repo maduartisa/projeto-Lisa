@@ -10,6 +10,7 @@ import {
   ArrowUpToLine,
   Banknote,
   Box,
+  Bot,
   Check,
   ChevronDown,
   ChevronRight,
@@ -28,6 +29,7 @@ import {
   QrCode,
   ReceiptText,
   RefreshCw,
+  Send,
   Settings2,
   ShoppingBag,
   Sparkles,
@@ -71,9 +73,10 @@ import {
 import { OperationsModule, type OperationsView } from "@/components/operations-module";
 import { WhatsAppModule } from "@/components/whatsapp-module";
 
-type View = "overview" | "pos" | "orders" | "products" | "inventory" | "customers" | "whatsapp" | OperationsView;
+type View = "preferences" | "overview" | "pos" | "orders" | "products" | "inventory" | "customers" | "whatsapp" | OperationsView;
 type DataSet = { products: Product[]; customers: Customer[]; orders: Order[] };
 type MobileAccess = { url: string; isLocal: boolean };
+type ChatMessage = { role: "assistant" | "user"; text: string };
 type ProductDraft = {
   sku: string;
   barcode: string;
@@ -98,6 +101,12 @@ type OrderLine = { product_id: string; quantity: string };
 
 const EMPTY_DATA: DataSet = { products: [], customers: [], orders: [] };
 const NAV_ITEMS: { id: View; label: string; icon: typeof LayoutDashboard; roles: Role[] }[] = [
+  {
+    id: "preferences",
+    label: "Agente IA",
+    icon: Settings2,
+    roles: ["company_admin", "counter_operator", "inventory_manager", "human_support"],
+  },
   {
     id: "overview",
     label: "Visão geral",
@@ -175,6 +184,118 @@ function managementPermissions(role: Role) {
     editProducts: ["company_admin", "inventory_manager"].includes(role),
     editOrders: ["company_admin", "counter_operator"].includes(role),
   };
+}
+
+function generateLocalAgentReply(message: string, data: DataSet) {
+  const normalized = message.toLowerCase();
+  const lowStock = data.products.filter((product) => Number(product.stock_quantity) <= 5 && product.is_active);
+  const pendingOrders = data.orders.filter((order) =>
+    ["quote", "pending", "separating", "ready_for_pickup", "in_transit"].includes(order.status),
+  );
+  const completedOrders = data.orders.filter((order) => order.status === "completed");
+  const paymentCounts = data.orders.reduce<Record<string, number>>((counts, order) => {
+    if (order.payment_method) counts[order.payment_method] = (counts[order.payment_method] || 0) + 1;
+    return counts;
+  }, {});
+
+  if (/estoque|produto|saldo|baixo/.test(normalized)) {
+    if (!lowStock.length) return "Nenhum produto ativo está com estoque igual ou abaixo de 5 unidades no momento.";
+    const names = lowStock.slice(0, 5).map((product) =>
+      `${product.name} (${Number(product.stock_quantity).toLocaleString("pt-BR")} un.)`,
+    );
+    return `Produtos que merecem atenção no estoque: ${names.join(", ")}.${lowStock.length > 5 ? ` Há mais ${lowStock.length - 5} produto(s).` : ""}`;
+  }
+  if (/pedido|venda|pendente|atrasad/.test(normalized)) {
+    return pendingOrders.length
+      ? `Há ${pendingOrders.length} pedido(s) ainda em andamento e ${completedOrders.length} pedido(s) concluído(s). Priorize os pedidos pendentes de separação ou pronto para retirada.`
+      : `Não há pedidos em andamento no momento. Existem ${completedOrders.length} pedido(s) concluído(s) nesta carga de dados.`;
+  }
+  if (/pagamento|pix|cartao|cartão|dinheiro/.test(normalized)) {
+    const pix = paymentCounts.pix || 0;
+    const card = paymentCounts.card || 0;
+    const cash = paymentCounts.cash || 0;
+    return `No sistema, as formas disponíveis são Pix, cartão e dinheiro. Nesta carga de dados: Pix ${pix}, cartão ${card} e dinheiro ${cash}.`;
+  }
+  if (/cliente|marketing|whats|consent/.test(normalized)) {
+    const optedIn = data.customers.filter((customer) => customer.marketing_opt_in).length;
+    return `Há ${data.customers.length} cliente(s) cadastrado(s), dos quais ${optedIn} autorizaram novidades pelo WhatsApp. Use o módulo WhatsApp para consultar campanhas e consentimentos.`;
+  }
+  if (/resumo|geral|negocio|negócio|como/.test(normalized)) {
+    return `Resumo rápido: ${data.products.length} produtos cadastrados, ${data.customers.length} clientes, ${pendingOrders.length} pedidos em andamento e ${completedOrders.length} pedidos concluídos. Posso ajudar com estoque, pedidos, clientes ou formas de pagamento.`;
+  }
+  return "Posso consultar os dados já carregados nesta sessão. Experimente perguntar sobre estoque baixo, pedidos pendentes, clientes autorizados no WhatsApp ou formas de pagamento.";
+}
+
+function PreferencesAgent({ data }: { data: DataSet }) {
+  const [message, setMessage] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      role: "assistant",
+      text: "Olá! Sou o agente local da Lisa. Posso resumir sua operação e orientar sobre estoque, pedidos, clientes e pagamentos.",
+    },
+  ]);
+
+  function send(text: string) {
+    const question = text.trim();
+    if (!question) return;
+    setMessages((current) => [
+      ...current,
+      { role: "user", text: question },
+      { role: "assistant", text: generateLocalAgentReply(question, data) },
+    ]);
+    setMessage("");
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    send(message);
+  }
+
+  const suggestions = [
+    "Faça um resumo do negócio",
+    "Quais produtos estão com estoque baixo?",
+    "Me mostre os pedidos pendentes",
+    "Quais formas de pagamento existem?",
+  ];
+
+  return (
+    <div className="page-content preferences-page">
+      <section className="preferences-heading">
+        <div className="preferences-agent-icon"><Bot size={24} /></div>
+        <div>
+          <p className="eyebrow">AGENTE LOCAL DE IA</p>
+          <h2>Assistente da Lisa</h2>
+          <p>Interaja com os dados carregados da sua empresa. Esta versão responde localmente e não envia informações a serviços externos.</p>
+        </div>
+      </section>
+      <section className="ai-chat-card">
+        <div className="ai-chat-messages" aria-live="polite">
+          {messages.map((item, index) => (
+            <div className={`ai-chat-message ai-chat-message-${item.role}`} key={`${item.role}-${index}`}>
+              {item.role === "assistant" ? <span className="ai-chat-avatar"><Bot size={16} /></span> : null}
+              <p>{item.text}</p>
+            </div>
+          ))}
+        </div>
+        <div className="ai-chat-suggestions">
+          {suggestions.map((suggestion) => (
+            <button key={suggestion} onClick={() => send(suggestion)} type="button">{suggestion}</button>
+          ))}
+        </div>
+        <form className="ai-chat-form" onSubmit={submit}>
+          <input
+            aria-label="Mensagem para o agente"
+            onChange={(event) => setMessage(event.target.value)}
+            placeholder="Pergunte sobre sua operação..."
+            value={message}
+          />
+          <button aria-label="Enviar mensagem" disabled={!message.trim()} type="submit">
+            <Send size={17} />
+          </button>
+        </form>
+      </section>
+    </div>
+  );
 }
 
 function LoginScreen({
@@ -1425,12 +1546,14 @@ function OrderForm({
     customer_id: string;
     source: string;
     fulfillment_method: string;
+    payment_method?: NonNullable<Order["payment_method"]>;
     items: { product_id: string; quantity: string }[];
   }) => Promise<void>;
 }) {
   const [customerId, setCustomerId] = useState("");
   const [source, setSource] = useState("counter");
   const [fulfillment, setFulfillment] = useState("counter");
+  const [paymentMethod, setPaymentMethod] = useState<NonNullable<Order["payment_method"]> | "">("");
   const [lines, setLines] = useState<OrderLine[]>([{ product_id: "", quantity: "1" }]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -1453,6 +1576,7 @@ function OrderForm({
         customer_id: customerId,
         source,
         fulfillment_method: fulfillment,
+        payment_method: posOnly && paymentMethod ? paymentMethod : undefined,
         items: lines.map((line) => ({ product_id: line.product_id, quantity: line.quantity })),
       });
       onClose();
@@ -1464,7 +1588,7 @@ function OrderForm({
   }
 
   return (
-    <Modal description={posOnly ? "Crie um pedido de balcão. O pagamento deve ser confirmado fora do sistema e o estoque é baixado ao concluir o pedido." : "O sistema consulta os preços e confirma o total no momento da cotação."} onClose={onClose} title={posOnly ? "Iniciar venda no PDV" : "Novo pedido"} wide>
+    <Modal description={posOnly ? "Registre a forma de pagamento; a cobrança deve ser confirmada fora do sistema. O estoque é baixado ao concluir o pedido." : "O sistema consulta os preços e confirma o total no momento da cotação."} onClose={onClose} title={posOnly ? "Iniciar venda no PDV" : "Novo pedido"} wide>
       {data.customers.length && activeProducts.length ? (
         <FormShell footer={<><Button onClick={onClose} variant="ghost">Cancelar</Button><Button loading={busy} type="submit">{posOnly ? "Criar pedido" : "Criar orçamento"} · {formatCurrency(estimate)}</Button></>} onSubmit={submit}>
           <div className="form-grid">
@@ -1479,6 +1603,23 @@ function OrderForm({
             <SelectField className="form-span" label="Atendimento" onChange={(event) => setFulfillment(event.target.value)} value={fulfillment}>
               <option value="counter">Venda presencial</option><option value="pickup">Retirada na loja</option><option value="delivery">Entrega local</option>
             </SelectField>
+            {posOnly ? (
+              <SelectField
+                className="form-span"
+                label="Forma de pagamento"
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setPaymentMethod(value === "pix" || value === "card" || value === "cash" ? value : "");
+                }}
+                required
+                value={paymentMethod}
+              >
+                <option disabled value="">Selecione uma forma de pagamento</option>
+                <option value="pix">Pix</option>
+                <option value="card">Cartão</option>
+                <option value="cash">Dinheiro</option>
+              </SelectField>
+            ) : null}
           </div>
           <div className="order-lines-heading"><div><h3>Itens do pedido</h3><p>Preços e disponibilidade serão validados pelo sistema.</p></div><Button onClick={() => setLines((current) => [...current, { product_id: "", quantity: "1" }])} type="button" variant="secondary"><Plus size={15} /> Adicionar item</Button></div>
           <div className="order-line-list">
@@ -1541,6 +1682,7 @@ function OrderDetail({
   const options = transitions[order.status] ?? [];
   const sourceNames = { counter: "Balcão", catalog: "Catálogo digital", whatsapp: "WhatsApp" };
   const fulfillmentNames = { counter: "Venda presencial", pickup: "Retirada", delivery: "Entrega local" };
+  const paymentMethodNames = { pix: "Pix", card: "Cartão", cash: "Dinheiro" };
 
   async function transition(next: OrderStatus) {
     setBusy(true);
@@ -1564,6 +1706,7 @@ function OrderDetail({
             <span><small>Cliente</small><strong>{customer?.name ?? "Cliente"}</strong></span>
             <span><small>Origem</small><strong>{sourceNames[order.source]}</strong></span>
             <span><small>Atendimento</small><strong>{fulfillmentNames[order.fulfillment_method]}</strong></span>
+            {order.payment_method ? <span><small>Forma de pagamento</small><strong>{paymentMethodNames[order.payment_method]} · registrada</strong></span> : null}
           </div>
         </div>
         <div className="order-detail-items">
@@ -1786,6 +1929,7 @@ function ManagementAppContent() {
     customer_id: string;
     source: string;
     fulfillment_method: string;
+    payment_method?: NonNullable<Order["payment_method"]>;
     items: { product_id: string; quantity: string }[];
   }) {
     if (!token) throw new Error("Sua sessão expirou.");
@@ -1794,7 +1938,12 @@ function ManagementAppContent() {
       body: JSON.stringify(draft),
     });
     await refreshCurrent();
-    toast("success", "Orçamento criado com sucesso.");
+    toast(
+      "success",
+      draft.payment_method
+        ? "Pedido de venda criado; forma de pagamento registrada, sem processamento."
+        : "Orçamento criado com sucesso.",
+    );
   }
 
   async function transitionOrder(order: Order, next: OrderStatus) {
@@ -1813,6 +1962,7 @@ function ManagementAppContent() {
   if (!session || !token) return <LoginScreen onLogin={login} />;
 
   const pageInfo: Record<View, { title: string; subtitle: string }> = {
+    preferences: { title: "Agente IA", subtitle: "Converse com o agente da Lisa sobre sua operação." },
     overview: { title: "Visão geral", subtitle: "Uma visão tranquila do que acontece na sua empresa." },
     pos: { title: "PDV / Vendas", subtitle: "Registre vendas de balcão e acompanhe a conclusão de cada pedido." },
     orders: { title: "Pedidos", subtitle: "Cotações, atendimento e andamento da operação." },
@@ -1845,6 +1995,7 @@ function ManagementAppContent() {
           subtitle={pageInfo[view].subtitle}
           title={pageInfo[view].title}
         />
+        {view === "preferences" ? <PreferencesAgent data={data} /> : null}
         {view === "overview" ? (
           <Overview
             data={data}

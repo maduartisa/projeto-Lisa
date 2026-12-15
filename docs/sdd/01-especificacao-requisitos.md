@@ -77,6 +77,7 @@ Os perfis e permissões finais deverão ser detalhados e aprovados na fase de ar
 - Exibir pedidos que demandem ação da equipe.
 - Permitir atualização de estado por usuário autorizado.
 - Disponibilizar consulta rápida de produto e situação do pedido para os operadores.
+- No PDV, registrar no pedido a forma informada — Pix, cartão ou dinheiro — sem processar cobranças no sistema.
 
 ### RF-08 — Recompra e relacionamento
 

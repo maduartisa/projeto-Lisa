@@ -241,6 +241,103 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .button svg.spin { animation: spin 1s linear infinite; }
 
 .page-content { max-width: 1440px; margin: 0 auto; padding: 34px 42px 44px; animation: page-in .26s ease both; }
+.preferences-page { display: flex; flex-direction: column; gap: 18px; }
+.preferences-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  border: 1px solid #e9ece6;
+  border-radius: 15px;
+  background: #fff;
+}
+.preferences-heading h2 { margin: 3px 0 5px; font-family: Manrope, sans-serif; font-size: 18px; }
+.preferences-heading p:last-child { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.55; }
+.preferences-agent-icon {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--brand-violet), var(--brand-blue));
+  box-shadow: 0 8px 18px rgba(101, 88, 232, .18);
+}
+.ai-chat-card {
+  min-height: 520px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #e9ece6;
+  border-radius: 15px;
+  background: #fff;
+}
+.ai-chat-messages {
+  min-height: 330px;
+  max-height: 430px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  padding: 20px;
+  background: #fafbf9;
+}
+.ai-chat-message { display: flex; align-items: flex-start; gap: 8px; }
+.ai-chat-message p { max-width: 72%; margin: 0; padding: 11px 13px; border-radius: 12px; font-size: 12px; line-height: 1.55; }
+.ai-chat-message-assistant p { border: 1px solid #e8ebe5; background: #fff; color: #4c5a50; }
+.ai-chat-message-user { justify-content: flex-end; }
+.ai-chat-message-user p { border-radius: 12px 12px 3px 12px; background: #4f46c8; color: #fff; }
+.ai-chat-avatar {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: #fff;
+  background: var(--brand-violet);
+}
+.ai-chat-suggestions { display: flex; flex-wrap: wrap; gap: 7px; padding: 12px 20px 8px; }
+.ai-chat-suggestions button {
+  min-height: 32px;
+  padding: 7px 10px;
+  border: 1px solid #e6eae3;
+  border-radius: 99px;
+  color: #667169;
+  background: #fff;
+  cursor: pointer;
+  font-size: 10px;
+}
+.ai-chat-suggestions button:hover { border-color: #cbcde9; color: #5049bb; background: #f7f7ff; }
+.ai-chat-form { display: flex; gap: 8px; padding: 12px 20px 20px; }
+.ai-chat-form input {
+  min-width: 0;
+  flex: 1;
+  height: 43px;
+  border: 1px solid #dfe4dc;
+  border-radius: 11px;
+  padding: 0 13px;
+  color: #3e4c43;
+  background: #fff;
+  outline: none;
+  font: inherit;
+  font-size: 12px;
+}
+.ai-chat-form input:focus { border-color: #aaa8df; box-shadow: 0 0 0 3px #efeffb; }
+.ai-chat-form button {
+  width: 43px;
+  height: 43px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 11px;
+  color: #fff;
+  background: var(--brand-violet);
+  cursor: pointer;
+}
+.ai-chat-form button:disabled { cursor: not-allowed; opacity: .45; }
 .page-title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 22px; margin: 0 0 26px; }
 .page-title-row .eyebrow { margin: 0 0 9px; }
 .page-title-row h1 { margin: 0; font-family: Manrope, sans-serif; font-size: 27px; font-weight: 750; letter-spacing: -1.05px; }
@@ -492,7 +589,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .order-detail-content { padding: 20px 22px 22px; }
 .order-detail-top { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-bottom: 18px; border-bottom: 1px solid #eff0ec; }
 .order-detail-top > div:first-child { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.order-detail-fields { display: flex; gap: 22px; }
+.order-detail-fields { display: flex; flex-wrap: wrap; gap: 22px; }
 .order-detail-fields span { display: flex; flex-direction: column; gap: 5px; }
 .order-detail-fields small { color: #929a94; font-size: 9px; }
 .order-detail-fields strong { font-size: 10px; }

@@ -337,6 +337,46 @@ def test_insufficient_stock_prevents_order_completion_without_partial_changes(
         )) is None
 
 
+def test_order_records_supported_payment_methods(client: TestClient) -> None:
+    admin = headers(client)
+    customer_id = create_customer(client, admin)
+    product = create_product(client, admin)
+
+    for payment_method in ("pix", "card", "cash"):
+        response = client.post(
+            "/api/v1/admin/orders",
+            headers=admin,
+            json={
+                "customer_id": str(customer_id),
+                "source": "counter",
+                "fulfillment_method": "counter",
+                "payment_method": payment_method,
+                "items": [{"product_id": product["id"], "quantity": "1"}],
+            },
+        )
+
+        assert response.status_code == 201
+        assert response.json()["payment_method"] == payment_method
+        with client.app.state.session_factory() as session:
+            stored_order = session.scalar(
+                select(Order).where(Order.id == UUID(response.json()["id"]))
+            )
+            assert stored_order.payment_method == payment_method
+
+    invalid_method = client.post(
+        "/api/v1/admin/orders",
+        headers=admin,
+        json={
+            "customer_id": str(customer_id),
+            "source": "counter",
+            "fulfillment_method": "counter",
+            "payment_method": "crypto",
+            "items": [{"product_id": product["id"], "quantity": "1"}],
+        },
+    )
+    assert invalid_method.status_code == 422
+
+
 def test_cross_tenant_customer_and_product_cannot_create_order(
     client: TestClient,
 ) -> None:

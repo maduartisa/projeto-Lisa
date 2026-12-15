@@ -74,6 +74,7 @@ export type Order = {
   status: OrderStatus;
   source: "counter" | "catalog" | "whatsapp";
   fulfillment_method: "counter" | "pickup" | "delivery";
+  payment_method: "pix" | "card" | "cash" | null;
   total: string;
   created_at: string;
   items: OrderItem[];

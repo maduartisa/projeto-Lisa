@@ -34,6 +34,9 @@ def upgrade_demo_schema(engine: Engine) -> None:
     purchase_columns = {
         column["name"] for column in inspect(engine).get_columns("purchases")
     }
+    order_columns = {
+        column["name"] for column in inspect(engine).get_columns("orders")
+    }
     product_fields = {
         "barcode": "VARCHAR(32)",
         "ncm": "VARCHAR(8)",
@@ -70,6 +73,10 @@ def upgrade_demo_schema(engine: Engine) -> None:
         if "invoice_number" not in purchase_columns:
             connection.execute(
                 text("ALTER TABLE purchases ADD COLUMN invoice_number VARCHAR(20)")
+            )
+        if "payment_method" not in order_columns:
+            connection.execute(
+                text("ALTER TABLE orders ADD COLUMN payment_method VARCHAR(16)")
             )
         connection.execute(
             text(
